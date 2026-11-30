@@ -38,7 +38,7 @@ const I18N = {
     stop_test:"توقفِ تست", test_stopped:"تست متوقف شد",
     relay_starting:"در حال بالا آوردنِ رله… (چند ثانیه؛ اولین بار گواهی هم نصب می‌شود)", relay_on_hint:"همه‌ی ترافیکِ مرورگر از رله می‌رود",
     matching_net:"در حال تطبیق با نتِ تو…", matched_n:"{n} کانفیگِ مناسبِ نتِ تو از {all} تا (صرفه‌جویی در دیتا)",
-    frag_proxy_only:"Fragment فقط در حالتِ «پراکسیِ سیستم» کار می‌کند.", conn_lost:"اتصال قطع شد — دوباره وصل شو", already_testing:"تست در حال اجراست…",
+    applied:"اعمال شد", not_applied:"اعمال نشد", mux_on:"Mux روشن شد — صفحه‌های پر درخواست سریع‌تر باز می‌شوند (دانلود کمی کندتر)", mux_off:"Mux خاموش شد — بهترین حالت برای دانلود و استریم", frag_no_effect:"این پروتکل خودش لایه‌ی ضدفیلتر دارد (obfs/پدینگ/دست‌دهی QUIC)؛ Fragment روی آن اثری ندارد. Fragment روی VLESS/VMess/Trojan/SS کار می‌کند.", conn_lost:"اتصال قطع شد — دوباره وصل شو", already_testing:"تست در حال اجراست…",
     an_title:"تحلیلِ نت", an_hint:"می‌فهمد نتِ تو چطور فیلتر شده و چه نوع کانفیگی رویش بهتر کار می‌کند.",
     an_running:"در حال تحلیلِ نت… (چند ثانیه)", an_yes:"باز است", an_no:"بسته/محدود",
     an_udp:"عبورِ UDP", an_quic:"QUIC (پورت ۴۴۳ روی UDP)", an_sni:"فیلترینگ روی SNI",
@@ -110,7 +110,7 @@ const I18N = {
     stop_test:"Stop test", test_stopped:"Test stopped",
     relay_starting:"Bringing up the relay… (a few seconds; first run also installs the certificate)", relay_on_hint:"All browser traffic goes through the relay",
     matching_net:"Matching to your network…", matched_n:"{n} configs match your network out of {all} (saves data)",
-    frag_proxy_only:"Fragment only applies in System proxy mode.", conn_lost:"Connection lost — connect again", already_testing:"A test is already running…",
+    applied:"applied", not_applied:"not applied", mux_on:"Mux on — request-heavy pages open faster (downloads a bit slower)", mux_off:"Mux off — best for downloads and streaming", frag_no_effect:"This protocol has its own anti-DPI layer (obfs/padding/QUIC handshake) — Fragment has no effect on it. Fragment works on VLESS/VMess/Trojan/SS.", conn_lost:"Connection lost — connect again", already_testing:"A test is already running…",
     an_title:"Network analysis", an_hint:"Finds out how your network is filtered and which config types work best on it.",
     an_running:"Analyzing your network… (a few seconds)", an_yes:"Open", an_no:"Blocked/limited",
     an_udp:"UDP passes", an_quic:"QUIC (UDP port 443)", an_sni:"SNI filtering",
@@ -195,6 +195,9 @@ function renderThemeGrid() {
 applyTheme(curTheme());
 
 const bypassNow = () => (localStorage.getItem("route") || "global") === "bypass";
+// Mux پیش‌فرض خاموش است: در تستِ دانلودِ واقعی (۸MB) با Mux کندتر شد (۴٫۱۴ در برابر ۴٫۲۳ MB/s)
+const muxNow = () => localStorage.getItem("mux") === "1";
+const fragNow = () => localStorage.getItem("frag") === "1";
 // حالتِ اتصال: proxy (پیش‌فرض) / tun / game
 const connMode = () => localStorage.getItem("mode") || "proxy";
 
@@ -207,7 +210,7 @@ function pickCarrier() {
   const cands = S.rows.filter(r =>
     r.link && !String(r.link).startsWith("wg://") && !String(r.link).startsWith("__") &&
     !/^(hysteria2|hy2|tuic):/i.test(r.link) && r.ping >= 0);
-  cands.sort((a, b) => a.ping - b.ping);
+  cands.sort((a, b) => pingOrder(a) - pingOrder(b));
   return cands.length ? cands[0].link : null;
 }
 function updateModeHint() {
@@ -279,6 +282,8 @@ function applyLang() {
     updateModeHint();
   }
   const s = $("#search"); if (s) s.placeholder = t("search");
+  const fw = $("#swFragment"); if (fw) fw.checked = fragNow();
+  const mx = $("#swMux"); if (mx) mx.checked = muxNow();
   renderHero();
   updateConnect(); applyNetbar(); renderList();
   if (typeof renderMini === "function") renderMini();
@@ -295,7 +300,11 @@ async function call(cmd, args) {
 }
 
 // ---------- دادهٔ نمونه (فقط برای پیش‌نمایشِ ظاهر) ----------
-const FLAGS = { DE:"", NL:"", IT:"", FR:"", GB:"", US:"", FI:"", CA:"", CH:"", AE:"", TR:"", SE:"" };
+// پرچم از خودِ کدِ کشور ساخته می‌شود (نگاشتِ ثابتِ قبلی خالی بود و هیچ پرچمی
+// نمایش داده نمی‌شد). هر کدِ دو-حرفیِ A-Z خودبه‌خود یک پرچمِ ایموجی دارد.
+const FLAG_OK = /^[A-Z]{2}$/;
+const flagOf = (cc) => FLAG_OK.test(String(cc || ""))
+  ? String.fromCodePoint(...[...cc].map(c => c.codePointAt(0) + 0x1F1E6 - 65)) : "";
 let MOCK = [
   { link:"__relay__", cc:"", name:"رله (بلک‌اوت)", icon:"", ping:null },
   { link:"a", cc:"DE", name:"DE | Frankfurt", ping:118 },
@@ -320,7 +329,8 @@ function mock(cmd, args) {
 }
 
 // ---------- وضعیت ----------
-const S = { sel:null, connected:false, busy:false, onlyWorking:false, rows:[], filter:"", isp:"", detectedIsp:"", ip:"", selCc:"", selBestPing:null, exitInfo:null, testLinks:null, connectedAt:null, testing:false, usage:null, act:null, rate:null, prevU:null, livePing:null };
+// open = کشورهایی که ردیفشان باز است (مثلِ ویندسکرایب — همهٔ سرورهای آن کشور دیده می‌شود)
+const S = { sel:null, connected:false, busy:false, onlyWorking:false, rows:[], filter:"", isp:"", detectedIsp:"", ip:"", selCc:"", selBestPing:null, exitInfo:null, testLinks:null, connectedAt:null, testing:false, usage:null, act:null, rate:null, prevU:null, livePing:null, open:new Set() };
 
 // مدتِ اتصال + نشانگرِ Kill Switch (پایینِ صفحه)
 function fmtDur(ms) {
@@ -417,7 +427,8 @@ function paintTiles() {
     if (ms == null) { big.textContent = "—"; wrap.classList.add("n"); }
     else {
       big.textContent = ms;
-      if (ms > 300) wrap.classList.add("r"); else if (ms > 180) wrap.classList.add("y");
+      const tcls = pingClass(ms);
+      if (tcls === "bad") wrap.classList.add("r"); else if (tcls === "mid") wrap.classList.add("y");
     }
     if (sub) {
       sub.textContent = S.connected
@@ -514,7 +525,17 @@ function rememberedSet() { try { return new Set(JSON.parse(localStorage.getItem(
 //  ذخیره می‌شود: مردهٔ قدیمی (>۲ روز) از لیست حذف می‌شود، زندهٔ قدیمی اول لیست
 //  می‌آید و پینگِ کهنه‌اش نشان داده می‌شود تا کاربر بداند تقریبی است.
 // ══════════════════════════════════════════════════════════════════════════
-const PING_CACHE_KEY = "ping_cache";
+// نسخهٔ ۲: پینگ‌های روشِ قبلی (keep-alive روی یک تونل، بدونِ هزینهٔ اتصالِ تازه)
+// خوش‌بینانه و «دروغ» بودند؛ کشِ قدیمی دور ریخته می‌شود تا عددِ کهنه نمایش داده نشود.
+// نسخهٔ ۳: کشِ نسخهٔ ۲ به‌خاطرِ تلاقیِ تستِ پس‌زمینه با «تست همه» آلوده شد (کلِ دسته
+// به اشتباه «مرده» ثبت می‌شد و سرورهای سالم از لیست می‌افتادند) → دور ریخته می‌شود.
+// نسخهٔ ۴: روشِ اندازه‌گیریِ پینگ عوض شد (Agentِ مشترک + HTTP به‌جای اتصالِ تازهٔ
+// HTTPS)؛ اعدادِ قبلی ~۴ برابرِ RTTِ واقعی بودند → کشِ کهنه دور ریخته می‌شود تا
+// لیست با معیارِ درست از نو پر شود.
+const PING_CACHE_KEY = "ping_cache4";
+try {
+  ["ping_cache", "ping_cache2", "ping_cache3", "fresh20"].forEach(k => localStorage.removeItem(k));
+} catch (e) {}
 const DEAD_FORGET_MS = 2 * 24 * 3600 * 1000;   // مردهٔ ۲ روزه → حذف
 function loadPingCache() {
   try {
@@ -556,6 +577,87 @@ async function applyPingCache(rows) {
   if (dropped > 0) logUi(LANG==='fa'?`از کش: ${dropped} کانفیگِ مردهٔ کهنه حذف شد`:`cache: ${dropped} long-dead configs dropped`);
   savePingCache(c);
 }
+
+// ---------- «۲۰ تازه»: مستقل از تستِ ۹۰تایی ----------
+// در پس‌زمینه هر بار ۲۰ کانفیگِ *هرگزتست‌نشده* برداشته می‌شود، تأخیرِ واقعی می‌گیرد و
+// زنده‌ها نگه داشته می‌شوند؛ نتیجه: همیشه ۲۰ کانفیگِ تازهٔ دارای پینگ بالای لیست.
+// قفلِ مشترکِ هستهٔ تست: «تست همه» و تستِ پس‌زمینهٔ «۲۰ تازه» نباید هم‌زمان اجرا شوند
+// (قبلاً هر بار تلاقی می‌کردند، هسته به هر دو دسته -1 می‌داد و آن ۹۰ کانفیگ
+// به اشتباه «مرده» در کش ثبت می‌شدند → بعدش هیچ سروری برای وصل‌شدن نمی‌ماند).
+let TEST_LOCK = Promise.resolve();
+function withTestLock(fn) {
+  const run = TEST_LOCK.then(fn, fn);
+  TEST_LOCK = run.then(() => {}, () => {});
+  return run;
+}
+
+const FRESH_KEY = "fresh20";
+const FRESH_TARGET = 20;
+const FRESH_AGE = 12 * 3600 * 1000;
+let FRESH_BUSY = false, FRESH_LAST = 0;
+
+function freshGet() {
+  try {
+    const now = Date.now();
+    const a = JSON.parse(localStorage.getItem(FRESH_KEY) || "[]");
+    return (Array.isArray(a) ? a : []).filter(x => x && x.link && now - (x.at || 0) < FRESH_AGE);
+  } catch (e) { return []; }
+}
+function freshSet(list) {
+  try { localStorage.setItem(FRESH_KEY, JSON.stringify(list.slice(0, 40))); } catch (e) {}
+}
+
+async function freshFill() {
+  // ⚠️ هنگامِ اتصال هم لیستِ «تازه‌ها» نباید خشک بماند، ولی دانلودِ ۲۶۲KB×۳۰ هم
+  // نباید پهنای‌باندِ تونلِ فعال را بخورد (همان چیزی که سرعتِ شابگرد را از v2ray
+  // کمتر نشان می‌داد). پس:
+  //   • حالتِ پراکسی + وصل → فقط «پینگ» (چند ۲۰۴ِ کوچک)، بدونِ دانلودِ سرعت.
+  //   • TUN/گیم → هیچ تستی؛ چون ترافیکِ خودِ تست هم از تونل می‌گذرد و عدد بی‌معنی است.
+  if (FRESH_BUSY || S.testing || S.busy || !S.rows.length) return;
+  if (S.connected && connMode() !== "proxy") return;
+  const thin = !!S.connected;
+  // تا وقتی به ۲۰ نرسیدیم سریع‌تر پر می‌کنیم؛ بعد از آن فقط گاهی (برای تازه‌سازی)
+  const gap = thin ? 20000 : (freshGet().length < FRESH_TARGET ? 6000 : 30000);
+  if (Date.now() - FRESH_LAST < gap) return;
+  const fresh = freshGet();
+  const have = new Set(fresh.map(f => f.link));
+  if (have.size >= FRESH_TARGET) return;
+  const cache = loadPingCache();
+  // فقط کانفیگ‌هایی که هرگز تست نشده‌اند → واقعاً «تازه»
+  let cands = S.rows.filter(r => r.link !== "__relay__" && !have.has(r.link) && !cache[r.link]);
+  if (!cands.length) return;
+  const ranked = await rankForMyNet(cands);
+  if (ranked) cands = ranked;
+  const need = FRESH_TARGET - have.size;
+  // هنگامِ اتصال دستهٔ کوچک‌تر: CPU/پورتِ کمتر و بارِ کمتر روی تونل
+  const batch = cands.slice(0, Math.min(need + 5, thin ? 10 : 30)).map(r => r.link);
+  if (!batch.length) return;
+  FRESH_BUSY = true; FRESH_LAST = Date.now();
+  try {
+    const t0 = Date.now();
+    // با قفلِ مشترک: اگر «تست همه»ی کاربر در جریان است، اصلاً شروع نکن
+    const pings = await withTestLock(async () => {
+      if (S.testing) return null;
+      return await call("test_all", { links: batch, pingOnly: thin });
+    });
+    if (!pings) { FRESH_BUSY = false; return; }
+    // اگر تستِ دیگری در جریان بود، هسته فوراً همه را -1 می‌دهد → کش را خراب نکن
+    const pv = pings.map(testPing);
+    if (pv.every(p => p < 0) && Date.now() - t0 < 1500) { FRESH_BUSY = false; return; }
+    updatePingCache(batch, pv);
+    rememberWorking(batch.filter((_, i) => pv[i] >= 0));
+    const now = Date.now();
+    const found = batch.map((l, i) => ({ link: l, ping: pv[i], at: now })).filter(x => x.ping >= 0);
+    freshSet(fresh.concat(found));
+    // یک Map به‌جای find خطی برای هر لینک (۹٬۸۶۲ ردیف × ۳۰ لینک در هر دور)
+    const byKey = new Map(S.rows.map(x => [x.link, x]));
+    batch.forEach((l, i) => { const r = byKey.get(l); if (r) { r.ping = pv[i]; if (!thin) r.kbps = testKbps(pings[i]); } });
+    scheduleRender();                              // رندرِ کاملِ هم‌زمان لازم نیست
+  } catch (e) {}
+  FRESH_BUSY = false;
+}
+// فاصلهٔ تیک ۱۲ ثانیه؛ خودِ freshFill فاصلهٔ ۲۵ ثانیه‌ای بینِ دورها را رعایت می‌کند
+setInterval(() => { if (AWAKE()) freshFill(); }, 12000);
 
 // ---------- «کانفیگِ روز» — بهترین ۵ برای اشتراک با دوستان ----------
 const DAILY_KEY = "daily5";
@@ -635,8 +737,46 @@ $$(".tab").forEach(t => t.onclick = () => {
 });
 
 // ---------- لیستِ سرورها ----------
-function pingClass(p){ if(p==null) return ""; if(p<0) return "bad"; if(p<200) return "good"; if(p<400) return "mid"; return "bad"; }
+// بهترین پینگِ زنده‌ی کل لیست — مبنای رنگِ نسبی
+// بهترین پینگِ زنده — یک‌بار در هر render حساب می‌شود. قبلاً برای «هر» ردیف کلِ
+// لیست (حالا ~۱۳هزار کانفیگ) دوباره گشته می‌شد و با لیستِ بزرگ CPU می‌خورد.
+let BEST_PING = null;
+function computeBestPing() {
+  let best = null;
+  for (const r of S.rows) {
+    if (r.ping != null && r.ping >= 0 && (best == null || r.ping < best)) best = r.ping;
+  }
+  return best;
+}
+function bestWorkingPing() { return BEST_PING ?? computeBestPing(); }
+// سبز = جزو بهترین‌ها، نه آستانه‌ی ثابتِ اروپا: عددِ تستِ ما شاملِ handshake کاملِ
+// TLS است و از ایران همیشه چندصد ms می‌شود؛ با آستانه‌ی ثابتِ ۲۰۰ هیچ‌وقت سبز نبود.
+function pingClass(p){
+  if (p == null) return "";
+  if (p < 0) return "bad";
+  const best = bestWorkingPing();
+  if (p <= Math.max(600, (best ?? 400) * 1.6)) return "good";
+  if (p <= Math.max(1500, (best ?? 900) * 3)) return "mid";
+  return "bad";
+}
 function pingText(p){ if(p==null) return ""; if(p<0) return ""; return p+"ms"; }
+// خروجیِ تست حالا [پینگ، سرعت(KB/s)] است — با عددِ سادهٔ نسخهٔ قبل هم سازگار می‌ماند
+function testPing(p){ return Array.isArray(p) ? (p[0] ?? -1) : (p ?? -1); }
+function testKbps(p){ return Array.isArray(p) ? (p[1] ?? 0) : 0; }
+const SLOW_KBPS = 20;   // کمتر از این = «پینگِ خوب ولی سرعتِ نزدیکِ صفر»
+// مرتب‌سازی: زندهٔ سرعت‌دار (کمترین پینگ) → زندهٔ کند → تست‌نشده → مرده
+function pingOrder(r){
+  if (r.ping == null) return 1e6;
+  if (r.ping < 0) return 1e9;
+  if (r.kbps != null && r.kbps > 0 && r.kbps < SLOW_KBPS) return 1e5 + r.ping;
+  return r.ping;
+}
+function kbpsText(r){ return (r.kbps && r.kbps > 0) ? Math.round(r.kbps) + "K" : ""; }
+// نامِ کوتاهِ سرور برای ردیفِ بسته — پرچمِ ایموجی و «@کانال» حذف می‌شوند
+function shortName(name){
+  return String(name || "").replace(/[\u{1F1E6}-\u{1F1FF}][\u{1F1E6}-\u{1F1FF}]/gu, "")
+    .replace(/@[\w._-]+/g, "").replace(/\s+/g, " ").trim();
+}
 // پینگِ کهنه (از کشِ دفعهٔ قبل) با «≈» مشخص می‌شود تا کاربر بداند تقریبی است
 function stalePingText(r){ const base = pingText(r.ping); return (r.stale && r.ping >= 0) ? "≈" + base : base; }
 
@@ -648,8 +788,32 @@ const ccName = (cc) => {
 // ۲) کدِ ۲-حرفی که واقعاً در CC_NAMES باشد (کلماتی مثل VLESS/DNS/USِ داخل USA را
 //    قبلاً کشور می‌گرفت و «USA نوشته ولی آلمان بود» می‌شد)
 const FLAG_RE = /[\u{1F1E6}-\u{1F1FF}][\u{1F1E6}-\u{1F1FF}]/u;
+// کدِ کشور فقط وقتی معتبر است که دو حرفِ A-Z و در فهرستِ کشورها باشد. قبلاً هر رشته‌ای
+// که سرور فرستاده بود («Netherlands»، «@کانال»، «13548»…) مستقیم به‌عنوانِ «کشور»
+// گروه‌بندی می‌شد و لیست به ۸۰+ گروهِ آشغال می‌رسید.
+const CC_OK = (cc) => FLAG_OK.test(cc) && !!CC_NAMES[cc];
+// UK/GB یک کشورند؛ اگر جدا شوند دو گروهِ تکراری می‌سازند
+const ccFix = (cc) => (cc === "UK" ? "GB" : cc);
+// نگاشتِ نامِ کشور (انگلیسی/فارسی) → کد؛ برای ساب‌هایی که اسمشان پرچم ندارد
+// ولی خودِ نامِ کشور را نوشته‌اند
+const EN_NAME_CC = (() => {
+  const m = {};
+  for (const [cc, n] of Object.entries(CC_NAMES)) { m[n.en.toLowerCase()] = ccFix(cc); m[n.fa] = ccFix(cc); }
+  Object.assign(m, { "usa":"US", "united states":"US", "uk":"GB", "united kingdom":"GB",
+    "uae":"AE", "south korea":"KR", "korea":"KR", "hong kong":"HK" });
+  return m;
+})();
+const CC_NAME_RE = new RegExp("\\b(" + Object.keys(EN_NAME_CC)
+  .filter(k => /^[a-z][a-z ]*$/i.test(k)).sort((a, b) => b.length - a.length)
+  .map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\b", "i");
 function countryOf(r) {
-  if (r.cc) return r.cc;
+  if (CC_OK(r.cc)) return ccFix(r.cc);
+  if (r._cc === undefined) r._cc = ccCompute(r);
+  return r._cc;
+}
+// محاسبهٔ کشور — نتیجه روی خودِ ردیف کش می‌شود؛ با ۱۳هزار کانفیگ، زدنِ دوبارهٔ
+// regex روی همهٔ اسم‌ها در هر render گران بود.
+function ccCompute(r) {
   const name = String(r.name);
   const fm = name.match(FLAG_RE);
   if (fm) {
@@ -658,7 +822,10 @@ function countryOf(r) {
     if (CC_NAMES[cc]) return cc;
   }
   const m = name.match(/\b([A-Z]{2})\b/g);
-  if (m) { const hit = m.find(x => CC_NAMES[x]); if (hit) return hit; }
+  if (m) { const hit = m.find(x => CC_NAMES[x]); if (hit) return ccFix(hit); }
+  // آخرین شانس: نامِ کاملِ کشور داخلِ remark (مثلِ «Netherlands» یا «Germany · Frankfurt»)
+  const nm = name.match(CC_NAME_RE);
+  if (nm) { const hit = EN_NAME_CC[nm[1].toLowerCase()]; if (hit) return hit; }
   return "??";
 }
 
@@ -669,16 +836,16 @@ function mineLinks() {
   catch (e) { return new Set(); }
 }
 
-function groupedRows() {
+function groupedRows(mine) {
   const g = {};
-  const mine = mineLinks();   // کانفیگ‌های خودت بخشِ جدا دارند → اینجا تکرار نشوند
+  // mine از renderList پاس داده می‌شود (یک‌بار parse در هر render)
   for (const r of S.rows) {
     if (r.link === "__relay__" || mine.has(r.link)) continue;
     const cc = countryOf(r);
     (g[cc] = g[cc] || { cc, configs: [] }).configs.push(r);
   }
   let arr = Object.values(g).map(x => {
-    const working = x.configs.filter(r => r.ping != null && r.ping >= 0).sort((a, b) => a.ping - b.ping);
+    const working = x.configs.filter(r => r.ping != null && r.ping >= 0).sort((a, b) => pingOrder(a) - pingOrder(b));
     const tested = x.configs.filter(r => r.ping != null).length;
     const best = working[0] || null;
     return { cc: x.cc, count: x.configs.length, configs: x.configs,
@@ -701,7 +868,41 @@ function groupedRows() {
 
 function renderList() {
   const el = $("#serverList"); el.innerHTML = "";
+  BEST_PING = computeBestPing();
+  // نگاشتِ لینک→ردیف یک‌بار ساخته می‌شود؛ قبلاً برای هر کشور یک find روی کلِ
+  // ۱۳هزار ردیف می‌زد (O(کشور × کانفیگ)) که هنگام تست CPU می‌خورد.
+  const byLink = new Map(S.rows.map(r => [r.link, r]));   // یک‌بار برای همهٔ ردیف‌ها، نه برای هر ردیف
   const remembered = rememberedSet();
+
+  // ── «تازه‌ها»: در پس‌زمینه و جدا از تستِ ۹۰تایی پیدا شده‌اند ──
+  let freshRows = freshGet().map(f => ({ f, r: byLink.get(f.link) })).filter(x => x.r);
+  if (S.filter) freshRows = freshRows.filter(x => String(x.r.name).toLowerCase().includes(S.filter));
+  if (freshRows.length) {
+    const head0 = document.createElement("div");
+    head0.className = "grp-head";
+    head0.textContent = `${LANG === 'fa' ? 'تازه‌ها' : 'Fresh'} (${freshRows.length})`;
+    head0.title = LANG === 'fa'
+      ? 'مستقل از «تست همه»: هر بار ۲۰ کانفیگِ هرگزتست‌نشده تست می‌شود و زنده‌ها اینجا می‌آیند'
+      : 'Independent of Test all: 20 never-tested configs are checked in the background';
+    el.appendChild(head0);
+    for (const { f, r } of freshRows) {
+      const p = (r.ping != null && r.ping >= 0) ? r.ping : f.ping;
+      const d = document.createElement("div");
+      d.className = "srv fresh" + (r.link === S.sel ? " sel" : "");
+      const _freshIdx = freshRows.filter(x => countryOf(x.r) === countryOf(r)).findIndex(x => x.r.link === r.link) + 1;
+      const _freshLabel = ccName(countryOf(r)) + " " + _freshIdx;
+      d.innerHTML = `<span class="ping ${pingClass(p)}">${p}ms</span>
+                     <span class="srv-name" title="${esc(r.name)}">${esc(_freshLabel)}</span>
+                     <span class="flag">${flagOf(countryOf(r))}</span>`;
+      d.onclick = () => selectServer(r.link);
+      d.ondblclick = () => { selectServer(r.link); toggleConnect(); };
+      el.appendChild(d);
+    }
+    const sep0 = document.createElement("div");
+    sep0.className = "grp-head";
+    sep0.textContent = LANG === 'fa' ? 'همهٔ سرورها' : 'All servers';
+    el.appendChild(sep0);
+  }
 
   // ── بخشِ جدا برای کانفیگ‌های خودت (تکی، نه گروهیِ کشوری) تا گم نشوند ──
   const mineSet = mineLinks();
@@ -719,7 +920,7 @@ function renderList() {
         d.className = "srv mine" + (r.link === S.sel ? " sel" : "");
         d.innerHTML = `<span class="ping ${pingClass(r.ping)}">${stalePingText(r)}</span>
                        <span class="srv-name">${esc(r.name)}</span>
-                       <span class="flag">${FLAGS[countryOf(r)] || ""}</span>`;
+                       <span class="flag">${flagOf(countryOf(r))}</span>`;
         d.onclick = () => selectServer(r.link);
         d.ondblclick = () => { selectServer(r.link); toggleConnect(); };
         el.appendChild(d);
@@ -731,23 +932,78 @@ function renderList() {
     }
   }
 
-  let groups = groupedRows();
+  let groups = groupedRows(mineSet);
   if (S.filter) groups = groups.filter(x => ccName(x.cc).toLowerCase().includes(S.filter) || x.cc.toLowerCase().includes(S.filter));
-  if (S.onlyWorking && !groups.every(x => x.dead)) groups = groups.filter(x => !x.dead);
+  // «فقط کارآمد» = فقط کشورهایی که واقعاً یک کانفیگِ زنده (پینگ ≥ 0) دارند.
+  // قبلاً فقط گروه‌های «کاملاً تست‌شده و همه‌مرده» حذف می‌شدند، پس کشورهایی که هنوز
+  // تست نشده بودند (ping=null) می‌ماندند و دکمه عملاً هیچ تغییری نمی‌داد.
+  if (S.onlyWorking) groups = groups.filter(x => x.bestPing != null && x.bestPing >= 0);
   for (const x of groups) {
     const sel = x.configs.some(c => c.link === S.sel);
+    const open = S.open.has(x.cc);
+    const box = document.createElement("div");
+    box.className = "srv-group" + (open ? " open" : "");
     const d = document.createElement("div");
     // گروهِ همه‌مرده (فقط وقتی همهٔ لیست مرده است نمایش داده میشود) با محوشدگی
-    d.className = "srv" + (sel ? " sel" : "") + (x.dead ? " deadgrp" : "");
+    d.className = "srv srv-head" + (sel ? " sel" : "") + (x.dead ? " deadgrp" : "");
     const star = remembered.has(x.bestLink) ? `<span class="star" title="${LANG==='fa'?'برای نتِ تو کار کرد':'works for your net'}"></span>` : "";
-    const bestRow = x.bestLink && S.rows.find(r => r.link === x.bestLink);
+    const bestRow = x.bestLink && byLink.get(x.bestLink);
+    // نامِ بهترین سرورِ کشور — حتی وقتی ردیف بسته است دیده می‌شود
+    // نام‌ها به‌صورتِ «کشور ۱، کشور ۲، …» ساخته می‌شوند تا به‌جای اسمِ آشغالِ کانفیگ،
+    // نامِ تمیز و قابلِ فهم نشان داده شود (بهترین = شمارهٔ ۱).
+    const bestName = x.dead ? "" : (ccName(x.cc) + " 1");
     const pingLabel = x.dead ? (LANG === 'fa' ? "✕" : "✕") : (bestRow ? stalePingText(bestRow) : pingText(x.bestPing));
-    d.innerHTML = `<span class="ping ${x.dead ? 'bad' : pingClass(x.bestPing)}">${pingLabel}</span>
+    // ردیفِ کشور = فقط چهار چیزِ ضروری: پرچم، نام، پینگ، فلش. نامِ «بهترین سرور»
+    // به خطِ جداگانه رفت تا هم شلوغ نباشد و هم کلیک روی آن کشور را باز نکند.
+    d.innerHTML = `<span class="flag">${flagOf(x.cc)}</span>
                    <span class="srv-name">${star}${esc(ccName(x.cc))} <span class="cnt">${x.count}</span></span>
-                   <span class="flag">${FLAGS[x.cc] || ""}</span>`;
-    d.onclick = () => selectCountry(x);
-    d.ondblclick = () => { selectCountry(x); toggleConnect(); };
-    el.appendChild(d);
+                   <span class="ping ${x.dead ? 'bad' : pingClass(x.bestPing)}">${pingLabel}</span>
+                   <span class="caret">▸</span>`;
+    // کلیک روی ردیفِ کشور = باز/بسته کردنِ همان کشور (مثلِ ویندسکرایب) + انتخابِ بهترین
+    d.onclick = () => {
+      if (S.open.has(x.cc)) S.open.delete(x.cc); else S.open.add(x.cc);
+      selectCountry(x);
+    };
+    // دابل‌کلیک = کشور باز بماند و به بهترین وصل شو
+    d.ondblclick = () => { S.open.add(x.cc); selectCountry(x); toggleConnect(); };
+    box.appendChild(d);
+    // «بهترین سرور» — یک خطِ جداگانه و آرام، فقط وقتی کشور بسته است.
+    // کلیک روی همین خط فقط همان سرور را انتخاب می‌کند و کشور را باز نمی‌کند
+    // (دابل‌کلیک = اتصال) — قبلاً هر کلیکی کلِ لیست را باز می‌کرد.
+    if (!open && !x.dead && x.bestLink && bestName) {
+      const bl = document.createElement("div");
+      bl.className = "srv-best-line" + (x.bestLink === S.sel ? " on" : "");
+      bl.title = LANG === 'fa' ? "روی این سرور برو (دابل‌کلیک = اتصال)" : "Use this server (double-click = connect)";
+      bl.innerHTML = `<span class="best-lbl">${LANG === 'fa' ? "بهترین" : "best"}</span>
+                      <span class="best-name">${esc(bestName)}</span>
+                      <span class="best-ping">${esc(pingLabel)}</span>`;
+      bl.onclick = (e) => { e.stopPropagation(); selectServer(x.bestLink); };
+      bl.ondblclick = (e) => { e.stopPropagation(); selectServer(x.bestLink); toggleConnect(); };
+      box.appendChild(bl);
+    }
+    // ── همهٔ سرورهای آن کشور: زنده‌ها اول (کمترین پینگ)، بعد تست‌نشده‌ها، آخر مرده‌ها ──
+    if (open) {
+      const sorted = x.configs.slice().sort((a, b) => pingOrder(a) - pingOrder(b));
+      for (const r of sorted) {
+        const sub = document.createElement("div");
+        sub.className = "srv-sub" + (r.link === S.sel ? " sel" : "") + (r.ping != null && r.ping < 0 ? " dead" : "");
+        const _subIdx = sorted.indexOf(r) + 1;
+        const _subLabel = ccName(x.cc) + " " + _subIdx;
+        sub.innerHTML = `<span class="ping ${pingClass(r.ping)}">${stalePingText(r)}</span>
+                         <span class="kbps">${kbpsText(r)}</span>
+                         <span class="srv-name" title="${esc(r.name)}">${esc(_subLabel)}</span>`;
+        sub.onclick = (e) => { e.stopPropagation(); selectServer(r.link); };
+        sub.ondblclick = (e) => { e.stopPropagation(); selectServer(r.link); toggleConnect(); };
+        box.appendChild(sub);
+      }
+    }
+    el.appendChild(box);
+  }
+  if (!groups.length && S.onlyWorking) {
+    const m = document.createElement("div");
+    m.className = "act-empty";
+    m.textContent = LANG === "fa" ? "هنوز سرورِ کارآمدی پیدا نشده — «تست همه» را بزن" : "No working servers yet — run Test all";
+    el.appendChild(m);
   }
   $("#serverCount").textContent = `${groups.length} ${LANG === 'fa' ? 'کشور' : 'countries'}`;
 }
@@ -775,17 +1031,19 @@ async function doConnect(link) {
     let apps = [];
     try { apps = JSON.parse(localStorage.getItem("pa_rules") || "[]"); } catch (e) {}
     await call("connect_tun", { link, game: mode === "game", bypass: bypassNow(),
-      boost: mode === "game", gameExe: localStorage.getItem("game_exe") || "", apps });
+      boost: mode === "game", gameExe: localStorage.getItem("game_exe") || "", apps,
+      fragment: fragNow(), mux: muxNow() });
     status(t(mode === "game" ? "game_connected" : "tun_connected"));
   } else {
-    await call("connect", { link, fragment: $("#swFragment").checked, bypass: bypassNow() });
+    await call("connect", { link, fragment: fragNow(), bypass: bypassNow(), mux: muxNow() });
     status(t("connected_lbl"));
   }
 }
 
 // وصل‌شدنِ دوباره با تنظیماتِ جدید (تعویضِ Fragment یا Routing وسطِ اتصال)
 async function reconnectCurrent() {
-  if (!S.connected || !S.sel || S.sel === "__relay__") return;
+  // رله/WARP/gool لینکِ کانفیگ نیستند؛ connect با آن‌ها خطا می‌دهد
+  if (!S.connected || !S.sel || String(S.sel).startsWith("__")) return;
   S.busy = true; updateConnect(); renderHero();
   try {
     await doConnect(S.sel);
@@ -810,6 +1068,24 @@ function updateConnect() {
   const bd = $("#badge");
   bd.classList.toggle("on", S.connected);
   $("#badgeText").textContent = S.connected ? t("on") : t("off");
+  // دکمهٔ رله هم همیشه با واقعیت هم‌قدم باشد (تعریفش پایین‌تر است ولی hoist می‌شود)
+  try { paintRelay(); } catch (e) {}
+  refreshOpts();   // Fragment/Mux واقعاً اعمال شدند یا نه (از خودِ موتور می‌پرسد)
+}
+
+// وضعیتِ واقعیِ بهینه‌سازی‌ها از موتور — نه حدسِ رابط
+async function refreshOpts() {
+  const el = $("#optBadges"); if (!el) return;
+  if (!S.connected) { el.innerHTML = ""; return; }
+  if (refreshOpts._busy) return;
+  refreshOpts._busy = true;
+  try {
+    const st = await call("opts_state");
+    if (!S.connected) { el.innerHTML = ""; return; }
+    const chip = (name, on) => `<span class="opt-badge ${on ? "on" : ""}">${name} — ${esc(on ? t("applied") : t("not_applied"))}</span>`;
+    el.innerHTML = chip("Fragment", !!st[0]) + chip("Mux", !!st[1]);
+  } catch (e) { el.innerHTML = ""; }
+  finally { refreshOpts._busy = false; }
 }
 
 // لینک‌های بیرونی را در مرورگرِ سیستم باز کن
@@ -853,7 +1129,8 @@ async function toggleConnect() {
       // در حالتِ گیم، به‌جای ادعا عددِ واقعی بده: مستقیم بهتر است یا از تونل؟
       if (connMode() === "game") {
         call("route_advice").then(a => {
-          if (!a || a.direct_ms <= 0) return;
+          // tunnel_ms = -1 یعنی اندازه‌گیری نشد؛ قبلاً «از تونل -1ms» چاپ می‌شد
+          if (!a || a.direct_ms <= 0 || a.tunnel_ms <= 0) return;
           const msg = a.better === "direct" ? t("adv_direct") : a.better === "tunnel" ? t("adv_tunnel") : t("adv_same");
           status(msg.replace("{d}", a.direct_ms).replace("{t}", a.tunnel_ms));
         }).catch(() => {});
@@ -902,8 +1179,9 @@ function fitScore(f, probe) {
   // پورت‌هایی که روی نتِ کاربر واقعاً باز دیده شده‌اند
   const ports = probe.ports || [];
   if (ports.length) s += ports.includes(f.p) ? 15 : -10;
-  // تأخیرِ اندازه‌گیری‌شده‌ی گیت‌هاب (کم‌تر بهتر)
-  if (typeof f.ms === "number") s += Math.max(0, 25 - f.ms / 20);
+  // f.ms از رانرِ گیتهاب (آمریکا) اندازه گرفته شده — از ایران بی‌ربط است
+  // فقط سرورهایی که گیتهاب هم نتوانست بهشان وصل شود (ms خیلی بالا) حذف می‌شوند
+  if (typeof f.ms === "number" && f.ms > 2000) return null;
   return s;
 }
 
@@ -919,63 +1197,126 @@ async function loadManifest() {
   return MANIFEST;
 }
 
-// از میانِ ردیف‌ها فقط آن‌هایی را برمی‌گرداند که به نتِ کاربر می‌خورند
-async function pickForMyNet(rows, cap) {
+// همهٔ کانفیگ‌ها را برای تست مرتب می‌کند (نه فقط ۹۰ تا):
+// کانفیگ‌های دستیِ خودت اول، بعد ناشناخته‌های manifest (سرورهای تازه) و
+// کاندیدهای تأییدشدهٔ مناسبِ نت به‌صورتِ یکی‌درمیان — تا دستهٔ اول هم تازه‌ها را
+// داشته باشد و هم بهترین‌های شناخته‌شده. خروجی null = «همه را تست کن».
+async function rankForMyNet(rows) {
   const probe = netProbe();
   if (!probe) return null;                       // هنوز تحلیل نکرده — همه را تست کن
   const man = await loadManifest();
   if (!man.size) return null;
+  const mine = mineLinks();
   const scored = [];
+  const fresh = [];                              // در manifest نیست = سرورِ تازه یا سابِ خودت
   for (const r of rows) {
     const f = man.get(String(r.link).split("#")[0]);
-    if (!f) continue;                            // در manifest نیست (کانفیگِ دستیِ خودت)
+    if (!f) { fresh.push(r); continue; }
     const sc = fitScore(f, probe);
     if (sc === null) continue;                   // محکوم به شکست روی این نت
     scored.push([sc, r]);
   }
-  if (scored.length < 8) return null;            // داده کم است — سخت‌گیری نکن
   scored.sort((a, b) => b[0] - a[0]);
-  return scored.slice(0, cap).map(x => x[1]);
+  const known = scored.map(x => x[1]);
+  const freshQ = fresh.filter(r => mine.has(r.link)).concat(fresh.filter(r => !mine.has(r.link)));
+  const out = [];
+  let fi = 0, ki = 0;
+  const HALF = 45;                               // هر دستهٔ ۹۰تایی: ۴۵ تازه + ۴۵ شناخته‌شده
+  while (fi < freshQ.length || ki < known.length) {
+    for (let n = 0; n < HALF && fi < freshQ.length; n++) out.push(freshQ[fi++]);
+    for (let n = 0; n < HALF && ki < known.length; n++) out.push(known[ki++]);
+  }
+  if (out.length < 8) return null;               // داده کم است — سخت‌گیری نکن
+  return out;
 }
 
 $("#btnTest").onclick = async () => {
-  // تست دانه‌دانه انجام می‌شود، پس همین دکمه وسطِ کار «توقف» می‌شود
+  // وسطِ کار همین دکمه «توقف» می‌شود
   if (S.testing) {
+    S.testCancel = true;
     try { await call("cancel_connect"); } catch (e) {}
     status(t("test_stopped"));
     return;
   }
   const all = S.rows.filter(r => r.link !== "__relay__");
   if (!all.length) { status(LANG==='fa'?"سروری برای تست نیست":"No servers"); return; }
-  S.testing = true; $("#btnTest").textContent = t("stop_test");
-  // فقط کانفیگ‌هایی که به نتِ خودت می‌خورند (صرفه‌جویی در دیتا) — اگر تحلیلِ نت
-  // نداریم یا manifest نیامد، به حالتِ قدیمی (همه) برمی‌گردیم.
+  // اگر هسته‌ها نصب نشده باشند، همهٔ تست‌ها بی‌صدا -1 می‌شوند و کاربر فکر می‌کند
+  // «هیچ سروری کار نمی‌کند» (روی سیستمِ دوستان همین اتفاق افتاده بود).
+  try {
+    const miss = await call("cores_status");
+    if (miss && miss.length) {
+      const ask = LANG==='fa'
+        ? `هستهٔ ${miss.join(" و ")} نصب نیست (نصب نتوانسته از GitHub بگیرد).\n\nهمین حالا دانلودش کنم؟ چند مگابایت است.`
+        : `Missing core: ${miss.join(", ")} (setup could not reach GitHub).\n\nDownload it now? A few MB.`;
+      if (!window.confirm(ask)) {
+        status(LANG==='fa' ? "بدونِ هسته تست ممکن نیست" : "Cannot test without the core");
+        return;
+      }
+      status(LANG==='fa' ? "در حال دانلودِ هسته… (چند دقیقه)" : "Downloading core…");
+      try {
+        await call("install_cores");
+        status(LANG==='fa' ? "✅ هسته نصب شد — دوباره «تست همه» را بزن" : "Core installed — run Test all again");
+      } catch (err) { status(t("failed") + " " + err); }
+      return;
+    }
+  } catch (e) {}
+  S.testing = true; S.testCancel = false; $("#btnTest").textContent = t("stop_test");
   status(t("matching_net"));
-  const picked = await pickForMyNet(all, 90);
-  const cfgs = picked || all;
-  if (picked) status(t("matched_n").replace("{n}", picked.length).replace("{all}", all.length));
-  S.testLinks = cfgs.map(r => r.link);
-  cfgs.forEach(r => r.ping = null); // در حال تست
-  renderList();
-  status(LANG==='fa'?"در حال تست… (نتایج زنده می‌آیند)":"Testing… (live results)");
-  let pings = [];
-  let cancelled = false;
-  try { pings = await call("test_all", { links: S.testLinks }); }
-  catch (e) { status(t("failed") + " " + e); cancelled = true; }
-  finally { S.testing = false; $("#btnTest").textContent = t("testAll"); }
-  if (Array.isArray(pings) && pings.length && pings.every(p => p === -1)) cancelled = true;   // رد شدن از ورودیِ دوم/کنسل
-  // نهایی (اگر eventی جا ماند)
-  cfgs.forEach((r, i) => { if (r.ping == null && !cancelled) r.ping = (pings[i] ?? -1); });
-  rememberWorking(cfgs.filter(r => r.ping >= 0).map(r => r.link));
-  // کش فقط با نتیجهٔ کامل به‌روز شود — کشِ «همه -۱»ی کنسل‌شده، زنده‌های شناخته‌شده را می‌کُشد
-  if (!cancelled) {
-    updatePingCache(S.testLinks, pings);
-    updateDaily5(cfgs);
-    try { localStorage.setItem("last_test_at", String(Date.now())); } catch (e) {}
+  const ranked = await rankForMyNet(all);
+  const list = ranked || all;
+  if (ranked) status(t("matched_n").replace("{n}", ranked.length).replace("{all}", all.length));
+  // دسته‌های ۹۰تایی: اگر دسته‌ای هیچ سرورِ زنده‌ای نداشت، دستهٔ بعدی تست می‌شود
+  // و همین‌طور ادامه می‌دهد تا اولین سرورِ دارای پینگ پیدا شود (یا لیست تمام شود).
+  const BATCH = 90;
+  const total = Math.ceil(list.length / BATCH);
+  const tested = new Set();
+  let cancelled = false, batchNo = 0;
+  try {
+    // اگر تستِ پس‌زمینهٔ «۲۰ تازه» در جریان باشد، اول آن تمام شود
+    await withTestLock(async () => {
+    for (let b = 0; b < total; b++) {
+      if (S.testCancel) { cancelled = true; break; }
+      const cfgs = list.slice(b * BATCH, b * BATCH + BATCH);
+      if (!cfgs.length) break;
+      batchNo = b + 1;
+      S.testLinks = cfgs.map(r => r.link);
+      cfgs.forEach(r => r.ping = null);         // در حال تست
+      renderList();
+      status(LANG==='fa'
+        ? `دستهٔ ${batchNo}/${total} — تست ${cfgs.length} سرور…`
+        : `Batch ${batchNo}/${total} — testing ${cfgs.length}…`);
+      let pings = [];
+      const tb0 = Date.now();
+      try { pings = await call("test_all", { links: S.testLinks, pingOnly: false }); }
+      catch (e) { status(t("failed") + " " + e); cancelled = true; break; }
+      // تستِ دیگری اسلاتِ هسته را گرفته بود → این دسته را «مرده» ثبت نکن
+      if (pings.length && pings.every(p => testPing(p) < 0) && Date.now() - tb0 < 1500) {
+        status(LANG==='fa' ? "تستِ دیگری در جریان بود — دوباره بزن" : "Another test was running — try again");
+        cancelled = true; break;
+      }
+      if (S.testCancel) { cancelled = true; break; }
+      // اگر eventی جا ماند، نتیجهٔ نهایی را از خروجیِ فرمان بگیر
+      cfgs.forEach((r, i) => { const p = pings[i]; if (r.ping == null) r.ping = testPing(p); r.kbps = testKbps(p); });
+      cfgs.forEach(r => tested.add(r.link));
+      // کش فقط با نتیجهٔ کاملِ هر دسته به‌روز شود
+      updatePingCache(S.testLinks, pings.map(testPing));
+      rememberWorking(cfgs.filter(r => r.ping >= 0).map(r => r.link));
+      try { localStorage.setItem("last_test_at", String(Date.now())); } catch (e) {}
+      renderList();
+      const alive = cfgs.filter(r => r.ping != null && r.ping >= 0).length;
+      if (alive > 0) break;                     // اولین دستهٔ دارای سرورِ زنده → تمام
+    }
+    });
+  } finally {
+    S.testing = false; $("#btnTest").textContent = t("testAll");
   }
+  const testedRows = S.rows.filter(r => tested.has(r.link));
+  if (!cancelled) { updateDaily5(testedRows); }
   renderList(); if (S.sel) selectServer(S.sel);
-  const ok = cfgs.filter(r => r.ping >= 0).length;
-  status((LANG==='fa'?`تست تمام شد — ${ok} سرورِ کارآمد برای `:`Done — ${ok} working for `) + (localizeIsp(S.isp) || "?"));
+  const ok = testedRows.filter(r => r.ping != null && r.ping >= 0).length;
+  status(cancelled ? t("test_stopped")
+    : (LANG==='fa' ? `تست تمام شد — ${ok} سرورِ کارآمد از ${testedRows.length} تست‌شده (${batchNo} دسته)`
+                   : `Done — ${ok} working out of ${testedRows.length} tested (${batchNo} batches)`));
 };
 $("#btnRefresh").onclick = () => loadServers();
 
@@ -1037,16 +1378,20 @@ async function paScan() {
 }
 function renderPaScan() {
   const el = $("#paScanList"); if (!el) return;
-  const q = ($("#paSearch")?.value || "").toLowerCase();
-  el.innerHTML = "";
-  // نوارِ جستجو بالای لیست
-  if (!$("#paSearch")) {
+  let inp = $("#paSearch");
+  const q = (inp?.value || "").toLowerCase();
+  // ⚠️ قبلاً innerHTML="" خودِ نوارِ جستجو را هم پاک می‌کرد و از نو می‌ساخت؛
+  // نتیجه: با هر تایپ، متن و فوکوس از دست می‌رفت و جستجو عملاً کار نمی‌کرد.
+  // حالا فقط ردیف‌ها بازسازی می‌شوند و input (با متنش) دست‌نخورده می‌ماند.
+  [...el.children].forEach(c => { if (c.id !== "paSearch") c.remove(); });
+  if (!inp) {
     const s = document.createElement("input");
     s.id = "paSearch"; s.className = "search"; s.dir = "ltr";
     s.placeholder = LANG==='fa' ? "جستجو…" : "search…";
     s.style.cssText = "width:100%;margin-bottom:6px";
     s.oninput = renderPaScan;
-    el.appendChild(s);
+    el.insertBefore(s, el.firstChild);
+    inp = s;
   }
   const apps = PA_APPS.filter(a => !q || a.name.includes(q) || a.title.toLowerCase().includes(q));
   for (const a of apps.slice(0, 40)) {
@@ -1208,20 +1553,27 @@ $("#btnWarp").onclick = async () => {
     } else { S.connected = false; S.connectedAt = null; }
     S.busy = false; updateConnect(); renderHero();
   };
-  try {
-    // ۱) اول مستقیم (سریع‌ترین حالت)
-    await call("connect_warp", { carrier: null });
-    status(t("warp_ok")); finish(true); return;
-  } catch (e) { /* endpointِ پیش‌فرض بسته است */ }
-  try {
-    // ۲) اسکنِ endpointهای کلادفلر — همان ترفندی که WARP را در ایران باز می‌کند
-    status(t("warp_scanning"));
-    const r = await call("warp_scan", { count: 24 });
-    const [ep, ms] = String(r).split("|");
-    status(t("warp_found").replace("{ep}", ep).replace("{ms}", ms));
-    await call("connect_warp", { carrier: null });
-    status(t("warp_ok")); finish(true); return;
-  } catch (e) { /* هیچ endpointی باز نبود */ }
+  // اگر تحلیلِ نت گفته QUIC/UDP بسته است، WARPِ مستقیم و اسکنِ endpoint (که هر دو UDP
+  // هستند) بی‌فایده‌اند: قبلاً اسکنِ ۲۴ endpoint تا چند دقیقه طول می‌کشید و آخرش هم
+  // هیچ‌وقت جواب نمی‌داد. در این حالت مستقیم به «حاملِ سرور» می‌رویم (~۲ ثانیه).
+  const probe = netProbe();
+  const udpBlocked = !!(probe && probe.quic === false);
+  if (!udpBlocked) {
+    try {
+      // ۱) اول مستقیم (سریع‌ترین حالت)
+      await call("connect_warp", { carrier: null });
+      status(t("warp_ok")); finish(true); return;
+    } catch (e) { /* endpointِ پیش‌فرض بسته است */ }
+    try {
+      // ۲) اسکنِ endpointهای کلادفلر — همان ترفندی که WARP را در ایران باز می‌کند
+      status(t("warp_scanning"));
+      const r = await call("warp_scan", { count: 24 });
+      const [ep, ms] = String(r).split("|");
+      status(t("warp_found").replace("{ep}", ep).replace("{ms}", ms));
+      await call("connect_warp", { carrier: null });
+      status(t("warp_ok")); finish(true); return;
+    } catch (e) { /* هیچ endpointی باز نبود */ }
+  }
   try {
     // ۳) WARP از داخلِ یکی از سرورهای خودت (سریع‌تر از gool)
     const carrier = pickCarrier();
@@ -1240,7 +1592,7 @@ $("#btnWarp").onclick = async () => {
   }
 };
 $("#btnBest").onclick = () => {
-  const best = S.rows.filter(r=>r.link!=="__relay__"&&r.ping>=0).sort((a,b)=>a.ping-b.ping)[0];
+  const best = S.rows.filter(r=>r.link!=="__relay__"&&r.ping>=0).sort((a,b)=>pingOrder(a)-pingOrder(b))[0];
   if(best){ selectServer(best.link); toggleConnect(); } else status(t("run_test_first"));
 };
 $("#btnOnlyWorking").onclick = (e) => {
@@ -1249,10 +1601,19 @@ $("#btnOnlyWorking").onclick = (e) => {
 };
 $("#search").oninput = (e) => { S.filter = e.target.value.trim().toLowerCase(); renderList(); };
 
+$("#swMux").onchange = async e => {
+  try { localStorage.setItem("mux", e.target.checked ? "1" : "0"); } catch (_) {}
+  status(e.target.checked ? t("mux_on") : t("mux_off"));
+  if (S.connected && S.sel) await reconnectCurrent();
+};
+
 $("#swFragment").onchange = async e => {
-  status(e.target.checked ? t("frag_on") : t("frag_off"));
-  // Fragment فقط در حالتِ پراکسی (هسته‌ی xray) معنا دارد
-  if (connMode() !== "proxy") { status(t("frag_proxy_only")); return; }
+  try { localStorage.setItem("frag", e.target.checked ? "1" : "0"); } catch (_) {}
+  // Fragment به هسته‌ی xray نیاز دارد. در حالتِ TUN هم اگر پروتکل TCP باشد،
+  // اپ خودش یک xrayِ سبک جلوی sing-box می‌گذارد (زنجیره) و Fragment کار می‌کند.
+  const unsupported = /^(hysteria2|hy2|tuic|wg|anytls):\/\//i.test(String(S.sel || ""));
+  if (e.target.checked && unsupported) status(t("frag_no_effect"));
+  else status(e.target.checked ? t("frag_on") : t("frag_off"));
   if (S.connected && S.sel) await reconnectCurrent();   // با رعایتِ حالت
 };
 
@@ -1347,8 +1708,14 @@ $("#wzSave").onclick = () => {
   status(t("relay_saved"));
 };
 // وضعیتِ دکمه‌ی رله را با واقعیت هماهنگ می‌کند
+// وضعیتِ رله را از وضعیتِ واقعیِ اتصال حساب کن (نه از یک فلگِ جا‌مانده).
+// باگِ قبلی: اگر رله وصل بود و کاربر از تبِ سرورها یک سرور وصل می‌کرد، relayOn هنوز
+// true می‌ماند؛ دکمه «قطعِ رله» نشان می‌داد و زدنش اتصالِ تازه را قطع می‌کرد.
+function relayIsOn() { return S.connected && S.sel === "__relay__"; }
 function paintRelay() {
   const b = $("#relayConnect");
+  if (!b) return;
+  relayOn = relayIsOn();
   b.classList.toggle("on", relayOn);
   b.textContent = relayOn ? t("relay_disconnect") : t("relay_connect");
   $("#relayState").textContent = relayOn ? t("relay_on") : (relayCfg ? t("relay_ready") : t("relay_state0"));
@@ -1360,7 +1727,7 @@ $("#relayConnect").onclick = async () => {
   const b = $("#relayConnect");
   b.disabled = true; S.busy = true; updateConnect();
   try {
-    if (relayOn) {
+    if (relayIsOn()) {
       await call("disconnect");
       relayOn = false; S.connected = false; S.connectedAt = null; S.exitInfo = null;
       status(t("relay_conn_off"));
@@ -1433,9 +1800,10 @@ function drawPingSpark() {
   const w = c.width, h = c.height, n = pingHist.length;
   const max = Math.max(...pingHist, 100), min = Math.min(...pingHist);
   ctx.clearRect(0, 0, w, h);
-  // رنگ بر اساس وضعیت: سبک خوب، کهربایی متوسط
+  // رنگ بر اساس وضعیت (همان منطقِ نسبیِ pingClass)
   const avg = pingHist.reduce((a,b)=>a+b,0) / n;
-  ctx.strokeStyle = avg < 180 ? "#25c26e" : avg < 300 ? "#e8a13a" : "#e05555";
+  const acls = pingClass(Math.round(avg));
+  ctx.strokeStyle = acls === "good" ? "#25c26e" : acls === "mid" ? "#e8a13a" : "#e05555";
   ctx.lineWidth = 1.5; ctx.beginPath();
   for (let i = 0; i < n; i++) {
     const x = (i / (PING_HIST_MAX - 1)) * w;
@@ -1449,6 +1817,13 @@ async function loadServers(opts) {
   status(t("fetching_servers"));
   try { S.rows = await call("list_servers", { subs: subs || [], manual: manual || [], game: connMode() === "game" }); }
   catch (e) { S.rows = []; status(t("fetch_fail") + " " + e); return; }
+  if (!S.rows.length) {
+    // ساب‌های عمومی روی بعضی نت‌ها کامل بسته‌اند؛ سکوت نکن — راهِ درست را بگو
+    status(LANG==='fa'
+      ? "هیچ سروری گرفته نشد — ساب‌ها در دسترس نیستند (اینترنت/فیلتر) یا از «کانفیگِ من» کانفیگِ خودت را اضافه کن"
+      : "No servers fetched — subscriptions unreachable; add your own config in My Config");
+    renderList(); return;
+  }
   // کشِ تست: زنده‌های قبلی اول با پینگِ کهنه، مرده‌های کهنه حذف
   await applyPingCache(S.rows);
   renderList();
@@ -1496,7 +1871,9 @@ $("#btnAnalyze").onclick = async () => {
     let h = "";
     h += anRow(p.udp_dns, t("an_udp"), yes, no);
     h += anRow(p.quic, t("an_quic"), yes, no);
-    h += anRow(!p.sni_block, t("an_sni"), t("an_clean"), t("an_dpi"));
+    // اگر TLSِ مستقیم اصلاً برقرار نشد، نمی‌شود گفت «تمیز» — همان DPI/بلاک است
+    // (قبلاً روی نتِ بسته، tls_direct=false بود ولی این ردیف «تمیز» نشان می‌داد)
+    h += anRow(p.tls_direct ? !p.sni_block : false, t("an_sni"), t("an_clean"), t("an_dpi"));
     h += anRow(!p.dns_poison, t("an_dns"), t("an_clean"), t("an_poisoned"));
     h += anRow(p.cdn_ok, t("an_cdn"), yes, no);
     h += anRow((p.ports || []).length > 0, t("an_ports"), (p.ports || []).join(LANG === "fa" ? "، " : ", ") || "—", "—");
@@ -1519,11 +1896,11 @@ if (gameExeInp) gameExeInp.oninput = () => localStorage.setItem("game_exe", game
 // نتایجِ زنده‌ی تست (event از Rust)
 if (TAURI && window.__TAURI__.event) {
   window.__TAURI__.event.listen("test_result", (e) => {
-    const [i, ping] = e.payload || [];
+    const [i, ping, kbps] = e.payload || [];
     const link = S.testLinks && S.testLinks[i];
     if (!link) return;
     const r = S.rows.find(x => x.link === link);
-    if (r) { r.ping = ping; scheduleRender(); }
+    if (r) { r.ping = ping; r.kbps = kbps; scheduleRender(); }
   });
 }
 applyLang();
@@ -1542,17 +1919,10 @@ renderDailyBtn();
   } catch (e) {}
 })();
 
-// تستِ خودکار پس از آپدیت ساب: اگر از آخرین تست چند ساعت گذشته و هنوز وصل نیستیم،
-// یک‌بار خودکار تست کن (کاربر هیچ کاری لازم نیست بکند). حداکثر یک‌بار در ۶ ساعت.
-(async () => {
-  if (!TAURI) return;
-  const lastTest = Number(localStorage.getItem("last_test_at") || 0);
-  if (Date.now() - lastTest < 6 * 3600 * 1000) return;
-  // صبر کن لیست اول بیاید و تحلیلِ نت تمام شود
-  setTimeout(() => {
-    if (!S.connected && !S.testing && !S.busy && S.rows.length) $("#btnTest").click();
-  }, 8000);
-})();
+// ⚠️ تستِ خودکار هنگامِ باز شدن عمداً حذف شد: هر بار باز کردنِ اپ (یا بالا آمدنِ
+// ویندوز در حالتِ سینی) موتورِ تست چند پروسهٔ xray/sing-box با ده‌ها اینباندِ محلی
+// و صدها اتصال بالا می‌آورد و سیستم و نت را سنگین می‌کرد، بدونِ اینکه کاربر
+// چیزی خواسته باشد. حالا تست فقط با دکمهٔ «تست همه» اجرا می‌شود.
 
 
 

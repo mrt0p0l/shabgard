@@ -84,6 +84,9 @@ body{
 
 /* Switches */
 .switches{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.opt-badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px;min-height:0}
+.opt-badge{font-size:11px;line-height:1;padding:5px 10px;border-radius:var(--pill);border:1px solid var(--edge);color:var(--mut)}
+.opt-badge.on{color:var(--blue);border-color:var(--blue)}
 .switch{display:flex;align-items:center;gap:9px;cursor:pointer;font-size:12.5px;color:var(--mut)}
 .switch em{font-style:normal;opacity:.7;font-size:11px}
 .switch input{display:none}
@@ -297,6 +300,24 @@ html[dir="rtl"] .srv.mine{border-left:none;border-right:3px solid var(--blue)}
 .srv-name .cnt{display:inline-block;min-width:20px;text-align:center;font-size:10.5px;font-weight:700;
   color:var(--mut);background:var(--bg2);border:1px solid var(--edge);border-radius:var(--radius-sm);padding:1px 6px;margin-right:6px}
 .srv.sel .cnt{color:#fff;background:rgba(255,255,255,.15);border-color:transparent}
+
+/* ===== ردیفِ کشورِ بازشدنی (مثلِ ویندسکرایب) ===== */
+.srv-group{margin-bottom:5px}
+.srv .caret{flex:0 0 auto;width:12px;font-size:11px;color:var(--mut);transition:transform .15s;display:inline-block}
+.srv-group.open > .srv .caret{transform:rotate(90deg)}
+.srv.sel .srv-best,.srv.sel .caret{color:#fff;opacity:.85}
+/* زیرردیف‌های همان کشور — همهٔ سرورها */
+.srv-sub{display:flex;align-items:center;gap:10px;padding:8px 12px;margin:0 0 4px 0;
+  background:var(--bg2);border:1px solid transparent;border-radius:var(--radius-sm);
+  cursor:pointer;transition:.15s;font-size:12.5px}
+.srv-sub:hover{background:var(--card2)}
+.srv-sub.sel{border-color:var(--blue)}
+.srv-sub.dead{opacity:.45}
+.srv-sub .ping{flex:0 0 auto;min-width:58px;text-align:left;font-weight:700;font-size:11.5px;color:var(--mut)}
+.srv-sub .ping.good{color:var(--grn)} .srv-sub .ping.mid{color:var(--amber)} .srv-sub .ping.bad{color:var(--red)}
+.srv-sub .kbps{flex:0 0 auto;min-width:46px;font-size:10.5px;font-weight:700;color:var(--mut);opacity:.75;text-align:left}
+.srv-sub .srv-name{flex:1;text-align:right;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[dir="ltr"] .srv-sub .srv-name{text-align:left}
 
 /* connection stats footer */
 .statusbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -678,3 +699,39 @@ html.bg-idle *::after{animation-play-state:paused!important;transition:none!impo
 .cs-menu{background:var(--bg2)}
 .hero-sub.warn{color:var(--red);font-weight:700}
 .set-note{font-size:11.5px;color:var(--mut);line-height:1.7}
+
+/* ── ردیفِ کشور (بازطراحی) ────────────────────────────────────────────────
+   چهار ستونِ آرام: پرچم · نام+تعداد · پینگ · فلش. نامِ بهترین سرور در یک خطِ
+   جداگانه زیرِ همان ردیف می‌آید و کلیک روی آن کشور را باز نمی‌کند. */
+.srv.srv-head{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.srv-head .flag{flex:0 0 auto}
+.srv-head .srv-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srv-head .ping{flex:0 0 auto;min-width:52px;text-align:end;font-variant-numeric:tabular-nums}
+.srv-head .caret{flex:0 0 auto;width:10px;text-align:center}
+.srv .srv-name .cnt{font-variant-numeric:tabular-nums}
+
+.srv-best-line{display:flex;align-items:center;gap:8px;width:calc(100% - 14px);
+  margin:0 7px 6px;padding:6px 10px;border:1px dashed var(--edge);border-radius:9px;
+  background:transparent;color:var(--mut);font-family:inherit;font-size:11.5px;
+  cursor:pointer;transition:.15s;text-align:start}
+.srv-best-line:hover{background:var(--card2);border-color:var(--blue);color:var(--fg)}
+.srv-best-line.on{border-color:var(--blue);color:var(--fg)}
+.srv-best-line .best-lbl{flex:0 0 auto;font-size:9.5px;font-weight:800;letter-spacing:.09em;
+  text-transform:uppercase;opacity:.7}
+.srv-best-line .best-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;font-weight:600;direction:ltr;text-align:start}
+.srv-best-line .best-ping{flex:0 0 auto;font-weight:800;font-variant-numeric:tabular-nums}
+
+/* ── حالتِ متصل: متن‌های بلند (خروجی/توضیحِ حالت) چیدمان را نشکنند ────────── */
+.conn-row{min-width:0}
+.conn-txt{min-width:0;overflow:hidden}
+.conn-txt .hero-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.bento .mode-hint{overflow-wrap:anywhere}
+.srv{min-width:0}
+.srv-sub{min-width:0}
+/* نامِ سرور در ردیف‌های تکی (کانفیگ‌های خودت) هم کوتاه شود تا روی پرچم نیفتد */
+.srv > .srv-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* کانفیگ‌های «تازه» (تستِ پس‌زمینه، مستقل از تستِ همه) */
+.srv.fresh{border-left:3px solid var(--grn)}
+html[dir="rtl"] .srv.fresh{border-left:none;border-right:3px solid var(--grn)}

@@ -1,40 +1,39 @@
 ; شبگرد — هوک‌های نصابِ NSIS (Tauri v2: installerHooks)
 ;
-; ۱) PREINSTALL: هسته‌ها (xray/sing-box/wintun/geoip) دانلود می‌شوند —
-;    به‌جای bundle داخلِ installer (۴۰MB → ~۱۰MB). اگر دانلود شکست،
-;    پیام می‌دهد ولی نصب ادامه می‌یابد (کاربر می‌تواند هسته را دستی بگذارد).
-; ۲) UNINSTALL: اپ/هسته‌ها بسته + کل داده‌ها و کلید استارتاپ پاک می‌شوند.
+; ۱) POSTINSTALL: هسته‌ها داخلِ exe هستند؛ دانلودی لازم نیست.
+; ۲) PREUNINSTALL: فقط پروسه‌های *همین نصب* بسته می‌شوند.
+; ۳) POSTUNINSTALL: اگر پراکسیِ ویندوز روی پورتِ محلیِ ما گیر کرده بود، وضعیتِ قبلی
+;    برگردانده می‌شود؛ بعد داده‌ها پاک می‌شوند.
 
-!macro NSIS_HOOK_PREINSTALL
-  DetailPrint "دانلودِ هسته‌ها… (xray / sing-box)"
-  CreateDirectory "$INSTDIR\binaries"
-  ; ── xray v26.3.27 ──
-  nsExec::ExecToLog 'powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri \"https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-windows-64.zip\" -OutFile \"$TEMP\xray.zip\" -UseBasicParsing"'
-  nsExec::ExecToLog 'powershell -NoProfile -Command "Expand-Archive -Force \"$TEMP\xray.zip\" \"$TEMP\xrayex\""; Copy-Item \"$TEMP\xrayex\xray.exe\" \"$INSTDIR\binaries\"; Copy-Item \"$TEMP\xrayex\geoip.dat\" \"$INSTDIR\binaries\"'
-  Delete "$TEMP\xray.zip"
-  RMDir /r "$TEMP\xrayex"
-  ; ── sing-box v1.13.19 ──
-  nsExec::ExecToLog 'powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri \"https://github.com/SagerNet/sing-box/releases/download/v1.13.19/sing-box-1.13.19-windows-amd64.zip\" -OutFile \"$TEMP\sb.zip\" -UseBasicParsing"'
-  nsExec::ExecToLog 'powershell -NoProfile -Command "Expand-Archive -Force \"$TEMP\sb.zip\" \"$TEMP\sbin\"; $f=(Get-ChildItem \"$TEMP\sbin\" -Recurse -Filter sing-box.exe).FullName; Copy-Item $f \"$INSTDIR\binaries\""'
-  Delete "$TEMP\sb.zip"
-  RMDir /r "$TEMP\sbin"
-  ; ── wintun 0.14.1 ──
-  nsExec::ExecToLog 'powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri \"https://www.wintun.net/builds/wintun-0.14.1.zip\" -OutFile \"$TEMP\wt.zip\" -UseBasicParsing"'
-  nsExec::ExecToLog 'powershell -NoProfile -Command "Expand-Archive -Force \"$TEMP\wt.zip\" \"$TEMP\wtx\"; Copy-Item \"$TEMP\wtx\wintun\bin\amd64\wintun.dll\" \"$INSTDIR\binaries\""'
-  Delete "$TEMP\wt.zip"
-  RMDir /r "$TEMP\wtx"
-  DetailPrint "هسته‌ها آماده شدند"
+!macro NSIS_HOOK_POSTINSTALL
+  ; هسته‌ها (xray / sing-box / geoip / wintun / relay) داخلِ خودِ exe هستند و در
+  ; اولین اجرا در %LOCALAPPDATA%\Shabgard\binaries نوشته می‌شوند — دانلودی لازم نیست.
+  DetailPrint "هسته‌ها همراهِ برنامه نصب شدند"
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
-  ; اپ ممکن است در سینی باشد — اول ببندش تا فایل‌ها آزاد شوند
+  ; ⚠️ قبلاً اینجا `taskkill /f /im xray.exe` و `/im sing-box.exe` بود که هستهٔ
+  ; v2rayN / Hiddify / Nekorayِ کاربر را هم می‌کشت؛ پراکسیِ سیستم روی ۱۰۸۰۸ می‌ماند
+  ; ولی هسته‌اش مرده بود → کلِ اینترنتِ سیستم قطع می‌شد و کاربر فکر می‌کرد
+  ; «باید اپ را پاک کنم». حالا فقط پروسه‌هایی که از همین پوشه اجرا شده‌اند بسته می‌شوند.
   nsExec::Exec 'taskkill /f /im shabgard.exe'
-  nsExec::Exec 'taskkill /f /im xray.exe'
-  nsExec::Exec 'taskkill /f /im sing-box.exe'
+  ; هسته‌های توکار در %LOCALAPPDATA%\Shabgard\binaries اجرا می‌شوند، نه در $INSTDIR —
+  ; پس هر دو مسیر باید پوشش داده شود، وگرنه موقعِ حذف ممکن است هسته بالا بماند.
+  nsExec::Exec "powershell -NoProfile -ExecutionPolicy Bypass -Command $\"Get-Process xray,sing-box,relay -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like '$INSTDIR*' -or $$_.Path -like '$LOCALAPPDATA\Shabgard*' } | Stop-Process -Force$\""
   Sleep 800
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Shabgard"
+  ; پراکسیِ ویندوز را قبل از پاک‌کردنِ داده‌ها سالم کن
+  FileOpen $0 "$TEMP\shabgard_uninstall_proxy.ps1" w
+  FileWrite $0 "$$k='HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'$\r$\n"
+  FileWrite $0 "$$p=Join-Path $$env:LOCALAPPDATA 'Shabgard\prev-proxy.json'$\r$\n"
+  FileWrite $0 "$$done=$$false$\r$\n"
+  FileWrite $0 "if (Test-Path $$p) { try { $$j = Get-Content $$p -Raw | ConvertFrom-Json; if ($$j.server) { Set-ItemProperty $$k -Name ProxyServer -Value $$j.server; if ([string]$$($$j.enable) -match '0x1' -or [string]$$($$j.enable) -eq '1' -or $$j.enable -eq $$true) { Set-ItemProperty $$k -Name ProxyEnable -Value 1 }; $$done=$$true } } catch {} }$\r$\n"
+  FileWrite $0 "if (-not $$done) { $$s=(Get-ItemProperty $$k -Name ProxyServer -ErrorAction SilentlyContinue).ProxyServer; if ($$s -like '127.0.0.1:*') { $$port=[int](($$s -split ':')[1]); $$up=$$false; try { $$c=New-Object Net.Sockets.TcpClient; $$up=$$c.ConnectAsync('127.0.0.1',$$port).Wait(400); $$c.Close() } catch {}; if (-not $$up) { Set-ItemProperty $$k -Name ProxyEnable -Value 0 } } }$\r$\n"
+  FileClose $0
+  nsExec::Exec 'powershell -NoProfile -ExecutionPolicy Bypass -File "$TEMP\shabgard_uninstall_proxy.ps1"'
+  Delete "$TEMP\shabgard_uninstall_proxy.ps1"
   RMDir /r "$LOCALAPPDATA\Shabgard"
 !macroend

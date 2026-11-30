@@ -11,18 +11,20 @@ async fn list_servers(subs: Vec<String>, manual: Vec<String>, game: Option<bool>
 
 // تستِ واقعی — ناهمگام + نتیجه‌ی هر کانفیگ را همان لحظه با event می‌فرستد (تستِ زنده)
 #[tauri::command]
-async fn test_all(app: tauri::AppHandle, links: Vec<String>) -> Vec<i32> {
+async fn test_all(app: tauri::AppHandle, links: Vec<String>, ping_only: Option<bool>) -> Vec<(i32, i32)> {
     use tauri::Emitter;
     tauri::async_runtime::spawn_blocking(move || {
         let app2 = app.clone();
-        engine::test_batch(&links, move |i, ping| { let _ = app2.emit("test_result", (i, ping)); })
+        engine::test_batch(&links, ping_only.unwrap_or(false), move |i, ping, kbps| {
+            let _ = app2.emit("test_result", (i, ping, kbps));
+        })
     }).await.unwrap_or_default()
 }
 
 // همه‌ی کارهای شبکه‌ای ناهمگام‌اند تا رابط هرگز «Not Responding» نشود
 #[tauri::command]
-async fn connect(link: String, fragment: bool, bypass: Option<bool>, carrier: Option<String>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || engine::connect_via(&link, fragment, bypass.unwrap_or(false), carrier))
+async fn connect(link: String, fragment: bool, bypass: Option<bool>, carrier: Option<String>, mux: Option<bool>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || engine::connect_via(&link, fragment, bypass.unwrap_or(false), carrier, mux.unwrap_or(false)))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -44,9 +46,9 @@ async fn connect_relay(auth_key: String, script_ids: Vec<String>) -> Result<(), 
 // حالتِ TUN/گیم — sing-box با دسترسیِ ادمین (UAC). game=true بهینه‌سازیِ تأخیر،
 // boost=true گیم‌بوستِ سیستمی (کاهشِ تأخیر + نگه‌داشتنِ آپدیت‌ها + اولویتِ بازی).
 #[tauri::command]
-async fn connect_tun(link: String, game: bool, bypass: Option<bool>, boost: Option<bool>, game_exe: Option<String>, apps: Option<Vec<String>>) -> Result<(), String> {
+async fn connect_tun(link: String, game: bool, bypass: Option<bool>, boost: Option<bool>, game_exe: Option<String>, apps: Option<Vec<String>>, fragment: Option<bool>, mux: Option<bool>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        engine::connect_tun(&link, game, bypass.unwrap_or(false), boost.unwrap_or(true), game_exe, apps.unwrap_or_default())
+        engine::connect_tun(&link, game, bypass.unwrap_or(false), boost.unwrap_or(true), game_exe, apps.unwrap_or_default(), fragment.unwrap_or(false), mux.unwrap_or(false))
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -55,9 +57,27 @@ async fn disconnect() {
     let _ = tauri::async_runtime::spawn_blocking(engine::disconnect).await;
 }
 
+// کدام هسته‌ها نصب نیستند (خروجیِ خالی = همه هستند)
+#[tauri::command]
+fn cores_status() -> Vec<String> { engine::missing_cores() }
+
+// دانلودِ هسته‌ها داخلِ خودِ اپ (وقتی نصاب نتوانسته از GitHub بگیرد)
+#[tauri::command]
+async fn install_cores() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(engine::install_cores)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn is_connected() -> bool {
     engine::is_connected()
+}
+
+// (Fragment, Mux) که واقعاً در اتصالِ فعلی اعمال شده‌اند
+#[tauri::command]
+fn opts_state() -> (bool, bool) {
+    engine::opts_state()
 }
 
 // فعالیتِ اینترنت: چه سایت‌هایی از تونل باز شده‌اند (محلی و موقتی)
@@ -153,6 +173,9 @@ fn install_update() -> Result<(), String> {
     let path = engine::download_update()?;
     engine::log("نصبِ نسخهٔ جدید شروع شد…");
     // نصاب NSIS currentUser خودش اپ را می‌بندد و پس از آپدیت اجرا می‌کند
+    // قبل از خروج پراکسیِ سیستم را برگردان و هسته را ببند؛ وگرنه بعد از آپدیت
+    // ویندوز روی پورتِ مرده گیر می‌کند و اینترنت قطع می‌ماند.
+    engine::disconnect();
     std::process::Command::new(&path)
         .spawn().map_err(|e| e.to_string())?;
     std::process::exit(0);
@@ -283,6 +306,10 @@ fn main() {
         "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
         "--disable-gpu --disable-gpu-compositing --disable-software-rasterizer          --renderer-process-limit=1 --disable-dev-shm-usage          --disable-features=AudioServiceOutOfProcess,CalculateNativeWinOcclusion          --js-flags=--max-old-space-size=96",
     );
+    // هسته‌های توکار را همین اول (قبل از پنجره و هر فرمانِ رابط) آماده کن تا هیچ
+    // درخواستِ تست/اتصالی قبل از وجودِ xray/sing-box اجرا نشود. اگر همه سرِ جایشان
+    // باشند فقط ۵ تا metadata است (چند میلی‌ثانیه).
+    engine::ensure_cores();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             use tauri::Manager;
@@ -349,7 +376,7 @@ fn main() {
                         engine::log("اتصال به بهترین از سینی…");
                         std::thread::spawn(|| {
                             if let Some(link) = engine::best_cached_link() {
-                                let _ = engine::connect_via(&link, false, true, None);
+                                let _ = engine::connect_via(&link, false, true, None, false);
                             } else { engine::log("سروری برای اتصال نیست — یکبار از داخل برنامه «تست همه» بزن"); }
                         });
                     }
@@ -377,8 +404,9 @@ fn main() {
                 api.prevent_close();
             }
         })
-        .invoke_handler(tauri::generate_handler![
-            list_servers, test_all, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, list_running_apps, check_update, install_update, detect_net, exit_info, analyze_net
+                    .invoke_handler(tauri::generate_handler![
+                opts_state,
+            list_servers, cores_status, install_cores, test_all, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, list_running_apps, check_update, install_update, detect_net, exit_info, analyze_net
         ])
         .run(tauri::generate_context!())
         .expect("error running shabgard");

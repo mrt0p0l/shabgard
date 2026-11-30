@@ -13,6 +13,14 @@ fs.mkdirSync(path.join(outDir, "data"), { recursive: true });
 
 // exe
 fs.copyFileSync(exe, path.join(outDir, "shabgard.exe"));
+// هسته‌ها (xray / sing-box / relay / wintun / geoip) — بدونشون تست و اتصال کار نمی‌کند
+const binSrc = [
+  path.join(root, "src-tauri", "binaries"),
+  path.join(process.env.LOCALAPPDATA || "", "Shabgard", "binaries"),
+].find((p) => fs.existsSync(path.join(p, "xray.exe")) && fs.existsSync(path.join(p, "sing-box.exe")));
+if (!binSrc) throw new Error("xray.exe/sing-box.exe پیدا نشد — پورتابل بدون هسته ساخته نمی‌شود");
+fs.cpSync(binSrc, path.join(outDir, "binaries"), { recursive: true });
+console.log("binaries from:", binSrc);
 // نشانگرِ پورتابل
 fs.writeFileSync(path.join(outDir, "portable.txt"), "Shabgard portable mode — data lives in .\\data\r\n");
 // راهنمای کوتاه

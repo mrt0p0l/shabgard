@@ -17,3 +17,6 @@ ui/app.js.bak
 ui/styles.css.bak
 .claude/
 *.bak
+
+# Old UI snapshots kept outside the shipped bundle
+_backups/
