@@ -1035,6 +1035,49 @@ pub fn check_update() -> Result<Option<String>, String> {
     if newer { Ok(Some(tag)) } else { Ok(None) }
 }
 
+// ── بررسیِ امضای نصب‌کنندهٔ آپدیت ─────────────────────────────────────────
+// ⚠️ قبلاً هر فایلی که در ریلیز جای «*setup.exe» می‌نشست بدونِ هیچ بررسی‌ای اجرا
+// می‌شد: اکانتِ گیت‌هابِ compromised، جعلِ پاسخِ API یا دست‌کاریِ DNS → اجرای
+// کدِ دلخواه روی همهٔ کاربران با یک کلیکِ «آپدیت». حالا نصاب باید امضای
+// Authenticodeِ معتبر داشته باشد (زنجیره به یک CAِ موردِ اعتمادِ ویندوز برسد).
+// با envِ زمانِ بیلد `SHABGARD_UPDATE_PUBLISHER="CN=..."` ناشر هم قفل می‌شود؛
+// بدونِ آن هر ناشرِ معتبرِ CA پذیرفته است ولی فایلِ بی‌امضا/دست‌کاری‌شده نه.
+const UPDATE_PUBLISHER: Option<&str> = option_env!("SHABGARD_UPDATE_PUBLISHER");
+
+fn verify_update_signature(path: &std::path::Path) -> Result<String, String> {
+    // از PowerShell استفاده می‌کنیم تا WinVerifyTrust از مخزنِ گواهیِ خودِ ویندوز
+    // خوانده شود (بدونِ crate و unsafe) — همان نتیجه‌ای که کاربر در Properties می‌بیند.
+    let p = path.display().to_string().replace('\'', "''");
+    let script = format!(
+        "$s = Get-AuthenticodeSignature -LiteralPath '{p}'; \
+         if ($s.Status -ne 'Valid') {{ 'BAD=' + $s.Status }} else {{ 'OK=' + $s.SignerCertificate.Subject }}"
+    );
+    let out = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .creation_flags(NOWIN)
+        .output()
+        .map_err(|e| format!("بررسیِ امضا اجرا نشد: {e}"))?;
+    let txt = String::from_utf8_lossy(&out.stdout);
+    let line = txt.trim();
+    if let Some(bad) = line.strip_prefix("BAD=") {
+        return Err(match bad {
+            "NotSigned" => "فایل امضا ندارد".into(),
+            "HashMismatch" => "محتوای فایل بعد از امضا عوض شده".into(),
+            "NotTrusted" => "گواهیِ امضاکننده موردِ اعتمادِ ویندوز نیست".into(),
+            other => format!("امضا معتبر نیست ({other})"),
+        });
+    }
+    let Some(subject) = line.strip_prefix("OK=") else {
+        return Err("پاسخِ بررسیِ امضا خوانده نشد".into());
+    };
+    if let Some(want) = UPDATE_PUBLISHER {
+        if !subject.contains(want) {
+            return Err(format!("ناشرِ فایل انتظار نداشت: {subject}"));
+        }
+    }
+    Ok(subject.to_string())
+}
+
 // دانلود installer جدید و اجرا (نصاب خودش اپ را می‌بندد و آپدیت می‌کند)
 pub fn download_update() -> Result<PathBuf, String> {
     let url = format!("https://api.github.com/repos/{}/releases/latest", update_repo());
@@ -1070,6 +1113,14 @@ pub fn download_update() -> Result<PathBuf, String> {
     if !is_pe {
         let _ = std::fs::remove_file(&dest);
         return Err("فایلِ دانلودشده معتبر نیست (ناقص یا مسدود)".into());
+    }
+    // چکِ MZ فقط «فایلِ PE است» را می‌گوید، نه «همان نصابِ ما است»؛ امضا این را می‌گوید.
+    match verify_update_signature(&dest) {
+        Ok(signer) => log(format!("امضای نصب‌کنندهٔ آپدیت معتبر است: {signer}")),
+        Err(e) => {
+            let _ = std::fs::remove_file(&dest);
+            return Err(format!("آپدیت متوقف شد — {e}"));
+        }
     }
     log(format!("نسخهٔ جدید دانلود شد ({:.1}MB)", n as f64 / 1e6));
     Ok(dest)
