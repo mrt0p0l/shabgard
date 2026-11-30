@@ -1412,6 +1412,9 @@ fn ping_via_shared(port: u16) -> Option<i32> { real_delay_via_proxy(port) }
 //   هم همان بازه را می‌داد (یعنی گلوگاه، هم‌زمانی نبود — خودِ نمونه کوچک بود).
 // حالا ۵۱۲KB با سقفِ ۱٫۵s؛ اگر نمونه گیر کرد (مثلاً چند ثانیه برای اولین بایت)،
 // یک نمونهٔ ۱ مگابایتی می‌گیریم و بهترین را برمی‌داریم.
+// ⚠️ کفِ مخرج هم مهم است: با کفِ ۰٫۰۵s هر سروری بالای ۱۰ MB/s دوباره روی یک عددِ ثابت
+// (۱۰۲۴۰) قفل می‌شد — همان مشکلی که با کفِ ۰٫۲s داشتیم، فقط بالاتر. حالا کف ۰٫۰۲s است
+// و برای سرورهای خیلی سریع نمونهٔ ۲ مگابایتی گرفته می‌شود تا زمانِ اندازه‌گیری معنا داشته باشد.
 fn speed_url(nbytes: usize) -> String {
     format!("https://speed.cloudflare.com/__down?bytes={nbytes}")
 }
@@ -1421,6 +1424,9 @@ const SPEED_CAP_MS: u64 = 1500;
 const SPEED_MAX_BYTES: usize = 524_288;
 const SPEED_RETRY_KBPS: i32 = 300;    // زیرِ این یعنی نمونه احتمالاً «گیر» کرده، نه اینکه سرور کند باشد
 const SPEED_RETRY_BYTES: usize = 1_048_576;
+const SPEED_ESCALATE_KBPS: i32 = 4000; // از این سریع‌تر = نمونهٔ بزرگ‌تر، وگرنه دقتِ زمان‌سنجی عدد را می‌بَرد
+const SPEED_ESCALATE_BYTES: usize = 2_097_152;
+const SPEED_FLOOR_S: f64 = 0.02;      // کفِ مخرج؛ سقفِ نظری ۲۵ MB/s، بالاتر از آن عدد محافظه‌کارانه می‌شود
 
 // یک نمونهٔ دانلود؛ فقط بدنه را زمان می‌گیرد (اتصال/TLS نباید در عدد بیاید)
 fn speed_measure(agent: &ureq::Agent, url: &str, want: usize) -> Option<i32> {
@@ -1441,7 +1447,7 @@ fn speed_measure(agent: &ureq::Agent, url: &str, want: usize) -> Option<i32> {
         }
     }
     if total == 0 { return None }            // این مسیر داده نداد → مسیرِ بعدی
-    let secs = t_body.elapsed().as_secs_f64().max(0.05);
+    let secs = t_body.elapsed().as_secs_f64().max(SPEED_FLOOR_S);
     Some(((total as f64 / 1024.0 / secs) as i32).max(1))
 }
 
@@ -1454,6 +1460,12 @@ fn speed_via_proxy(port: u16) -> Option<i32> {
         .timeout(Duration::from_secs(8))
         .build();
     if let Some(k) = speed_measure(&agent, &speed_url(SPEED_MAX_BYTES), SPEED_MAX_BYTES) {
+        // سرورِ خیلی سریع: ۵۱۲KB در چند ده میلی‌ثانیه تمام می‌شود و خطای زمان‌سنجی بزرگ
+        // می‌شود؛ با نمونهٔ ۲ مگابایتی عدد پایدار می‌ماند.
+        if k >= SPEED_ESCALATE_KBPS {
+            let k2 = speed_measure(&agent, &speed_url(SPEED_ESCALATE_BYTES), SPEED_ESCALATE_BYTES);
+            return Some(k2.map_or(k, |k2| k2.max(k)));
+        }
         if k >= SPEED_RETRY_KBPS { return Some(k) }
         // نمونهٔ کوچک کند بود — با حجمِ بیشتر (که فازِ شروع را پشتِ سر می‌گذارد) دوباره بسنج
         if let Some(k2) = speed_measure(&agent, &speed_url(SPEED_RETRY_BYTES), SPEED_RETRY_BYTES) {

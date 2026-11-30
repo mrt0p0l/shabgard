@@ -20,3 +20,13 @@ ui/styles.css.bak
 
 # Old UI snapshots kept outside the shipped bundle
 _backups/
+
+# Code-signing material — never commit keys
+*.pfx
+*.p12
+*.pvk
+*.cer
+*.key
+
+# Generated portable build
+Shabgard-Portable/
