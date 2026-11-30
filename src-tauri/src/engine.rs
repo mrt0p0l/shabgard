@@ -74,7 +74,7 @@ fn watchdog(gen: u64) {
         // ۸ ثانیه‌ایِ هر URL، تا ~۱۶ ثانیه قفلِ موتور گرفته می‌شد و در آن مدت
         // «قطع/وصل/آمار» و رابط کار نمی‌کرد (گیرکردنِ اپ هنگامِ اتصال).
         let (is_tun, port, tun_alive) = {
-            let mut g = eng().lock().unwrap();
+            let g = eng().lock().unwrap();
             if g.gen != gen || !g.connected { return; }
             let alive = match g.sb { Some(h) => handle_alive(h), None => false };
             (g.sb.is_some(), g.port, alive)
@@ -109,7 +109,7 @@ fn watchdog(gen: u64) {
             if tick % 12 == 0 {
                 let ok = probe_direct();                       // بیرون از قفل
                 {
-                    let mut g = eng().lock().unwrap();
+                    let g = eng().lock().unwrap();
                     if g.gen != gen || !g.connected || g.sb.is_none() { return; }
                     if ok { probe_fails = 0; }
                 }
@@ -136,7 +136,7 @@ fn watchdog(gen: u64) {
         if tick % 12 == 0 && port > 0 {
             let ok = probe_proxy(port);
             {
-                let mut g = eng().lock().unwrap();
+                let g = eng().lock().unwrap();
                 if g.gen != gen || !g.connected || g.port != port { return; }
                 if ok { probe_fails = 0; }
             }
@@ -989,10 +989,6 @@ pub fn analyze_net() -> NetProbe {
     p
 }
 
-pub fn list_from_subs(subs: &[String], manual: &[String]) -> Vec<Server> {
-    list_from_subs_mode(subs, manual, false)
-}
-
 // game=true → اول از سابِ گیم بگیر (کم‌پینگ، کم‌جیتر، ترجیحاً hy2/tuic)، بعد بقیه
 // کدِ کشور از پرچمِ ایموجی یا پسوندِ اسم — سمتِ سرور تا همه‌جا یکسان باشد
 fn cc_of_name(name: &str) -> String {
@@ -1219,39 +1215,6 @@ pub fn ping_tcp_ms(link: &str) -> Option<i32> {
     let t0 = Instant::now();
     TcpStream::connect_timeout(&sa, Duration::from_millis(1800)).ok()?;
     Some((t0.elapsed().as_millis() as i32).max(1))
-}
-pub fn ping_tcp(link: &str) -> Option<i32> { ping_tcp_ms(link).map(|_| 0) }
-
-// تستِ واقعی: xray را بالا می‌آورد و یک درخواستِ واقعی از تونل می‌زند (نه فقط TCP).
-// اول یک TCP سریع برای ردکردنِ مرده‌ها تا بی‌خود xray بالا نیاید.
-pub fn real_ping(link: &str) -> Option<i32> {
-    let singbox_only = is_singbox_only(link);
-    // TCP prefilter فقط برای پروتکل‌های TCP؛ hy2/tuic روی UDP گوش می‌دهند (connectِ TCP بی‌معنی)
-    if !singbox_only { ping_tcp(link)?; }
-    let port = free_port();
-    let (exe, cfg) = if is_wireguard(link) {
-        (bin("sing-box.exe"), build_wg_config(link, port)?)
-    } else if singbox_only {
-        (bin("sing-box.exe"), build_singbox_proxy_config(link, port, 0)?)
-    } else {
-        (bin("xray.exe"), build_config(link, port, false, false, 0, false)?)
-    };
-    let tmp = std::env::temp_dir().join(format!("sbtest_{}_{}.json", std::process::id(), port));
-    std::fs::write(&tmp, serde_json::to_vec(&cfg).ok()?).ok()?;
-    let mut child = Command::new(&exe).arg("run").arg("-c").arg(&tmp)
-        .env("XRAY_LOCATION_ASSET", asset_dir())
-        .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-        .spawn().ok()?;
-    adopt(child.id());
-    let result = (|| {
-        // hy2/tuic کمی دیرتر بالا می‌آیند (دستِ‌دهیِ QUIC)
-        if !port_up(port, if singbox_only { 3500 } else { 2200 }) { return None; }
-        // همان اندازه‌گیریِ گرمِ v2rayN (تونلِ باز + دو نمونه + کمترین)
-        real_delay_via_proxy(port)
-    })();
-    let _ = child.kill();
-    let _ = std::fs::remove_file(&tmp);
-    result
 }
 
 // بهترین لینکِ شناخته‌شده برای «وصل‌شدن از سینی»:
@@ -2592,11 +2555,6 @@ pub fn app_data_dir() -> PathBuf {
     d
 }
 
-pub fn relay_running() -> bool {
-    let g = eng().lock().unwrap();
-    g.connected && g.port == RELAY_PORT && g.sb.is_none()
-}
-
 // auth_key و script_idها از ویزاردِ بلک‌اوت می‌آیند (آدرسِ Worker داخلِ خودِ Code.gs است)
 pub fn connect_relay(auth_key: &str, script_ids: Vec<String>) -> Result<(), String> {
     if auth_key.trim().is_empty() { return Err("کلیدِ رله خالی است (مرحله ۱)".into()); }
@@ -3213,10 +3171,6 @@ fn wg_config_with_carrier(ep: Value, port: u16, carrier: Option<&str>) -> Option
         "outbounds": outs,
         "route": { "final": "wg", "default_domain_resolver": { "server": "l" } }
     }))
-}
-
-fn build_wg_config(link: &str, port: u16) -> Option<Value> {
-    build_wg_config_via(link, port, None)
 }
 
 fn build_wg_config_via(link: &str, port: u16, carrier: Option<&str>) -> Option<Value> {
