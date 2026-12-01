@@ -209,75 +209,288 @@ extern "system" {
                      params: *const u16, dir: *const u16, show: i32) -> isize;
 }
 
-// ── پرفراپِ حرفه‌ای: فهرستِ برنامه‌های در حالِ اجرا (پنجره‌دار) ───────────────
-// EnumWindows → PID → QueryFullProcessImageNameW = مسیرِ کاملِ exe.
-// برنامه‌های UWP/Store هم exe دارند (زیر WindowsApps\)؛ مسیرِ کامل را می‌دهیم
-// تا قاعدهٔ per-app با process_path_regex حتی آن‌ها را هم بگیرد.
-#[derive(serde::Serialize)]
-pub struct RunningApp {
-    pub name: String,     // نامِ نمایشی (بدون .exe)
-    pub exe: String,      // chrome.exe
-    pub path: String,     // مسیرِ کامل
-    pub title: String,    // عنوانِ پنجرهٔ اصلی
-    pub is_store: bool,   // UWP/Store
+// ── کنترلِ برنامه‌ها: فهرستِ کاملِ exeهای سیستم ───────────────────────────────
+// نسخهٔ قبلی فقط پنجره‌های باز (EnumWindows) را می‌خواند؛ نتیجه این بود که هیچ
+// برنامهٔ نصب‌شده‌ای در فهرست نبود (سرویس‌ها، برنامه‌های تری‌دار و بازی‌ها هم
+// بیرون می‌ماندند). حالا سه منبع با هم ادغام می‌شوند:
+//   ۱) رجیستریِ «Programs and Features» → نامِ نمایشی + exe (DisplayIcon/InstallLocation)
+//   ۲) همهٔ پروسه‌های در حالِ اجرا (Toolhelp32 — نه فقط پنجره‌دار)
+//   ۳) پیمایشِ پوشه‌های نصب برای exeهایی که در رجیستری نیستند (بازی‌ها، ابزارها)
+#[derive(serde::Serialize, Clone)]
+pub struct InstalledApp {
+    pub name: String,
+    pub exe: String,     // chrome.exe (کوچک)
+    pub path: String,    // مسیرِ اصلی (حافظه‌دار)
+    pub running: bool,
+    pub store: bool,     // UWP/Store
+    pub source: String,  // installed | running | disk
 }
-#[tauri::command]
-fn list_running_apps() -> Vec<RunningApp> {
+
+fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() }
+
+#[link(name = "advapi32")]
+extern "system" {
+    fn RegOpenKeyExW(root: usize, sub: *const u16, opts: u32, sam: u32, out: *mut usize) -> i32;
+    fn RegEnumKeyExW(h: usize, idx: u32, name: *mut u16, name_len: *mut u32, res: *mut u32,
+                     class: *mut u16, class_len: *mut u32, ft: *mut u64) -> i32;
+    fn RegQueryValueExW(h: usize, name: *const u16, res: *mut u32, ty: *mut u32,
+                        data: *mut u8, len: *mut u32) -> i32;
+    fn RegCloseKey(h: usize) -> i32;
+}
+
+const HKLM: usize = 0x8000_0002;
+const HKCU: usize = 0x8000_0001;
+const KEY_READ: u32 = 0x0002_0019;
+const WOW64_64: u32 = 0x0100;
+const WOW64_32: u32 = 0x0200;
+const UNINSTALL: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+
+unsafe fn reg_open(root: usize, path: &str, extra: u32) -> Option<usize> {
+    let mut h: usize = 0;
+    let p = wide(path);
+    (RegOpenKeyExW(root, p.as_ptr(), 0, KEY_READ | extra, &mut h) == 0 && h != 0).then_some(h)
+}
+
+unsafe fn reg_string(h: usize, name: &str) -> Option<String> {
+    let n = wide(name);
+    let (mut ty, mut len) = (0u32, 0u32);
+    // فقط اندازه را می‌پرسیم: مقدارِ موجود ERROR_MORE_DATA (۲۳۴) برمی‌گرداند و این طبیعی است.
+    let _ = RegQueryValueExW(h, n.as_ptr(), std::ptr::null_mut(), &mut ty, std::ptr::null_mut(), &mut len);
+    if len == 0 || len > 32_768 { return None; }
+    let mut buf = vec![0u8; len as usize + 2];
+    if RegQueryValueExW(h, n.as_ptr(), std::ptr::null_mut(), &mut ty, buf.as_mut_ptr(), &mut len) != 0 { return None; }
+    buf.truncate(len as usize);
+    if ty != 1 && ty != 2 { return None; }   // فقط REG_SZ / REG_EXPAND_SZ
+    let mut u: Vec<u16> = buf.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    while u.last() == Some(&0) { u.pop(); }
+    let s = String::from_utf16_lossy(&u).trim().to_string();
+    (!s.is_empty()).then_some(s)
+}
+
+// exe را از DisplayIcon بیرون می‌کشد: "C:\App\app.exe,0" یا "\"C:\App\App.exe\""
+fn icon_exe(icon: &str) -> Option<String> {
+    let mut s = icon.trim();
+    if let Some(rest) = s.strip_prefix('"') {
+        let end = rest.find('"').unwrap_or(rest.len());
+        s = &rest[..end];
+    } else if let Some((head, _)) = s.split_once(',') {
+        s = head;
+    }
+    let s = s.trim();
+    (s.to_lowercase().ends_with(".exe") && std::path::Path::new(s).exists()).then(|| s.to_string())
+}
+
+// InstallLocation داده شده → تنها exeِ معنادارِ آن پوشه
+fn pick_exe_in(dir: &str) -> Option<String> {
+    let rd = std::fs::read_dir(dir.trim()).ok()?;
+    let mut found: Vec<String> = vec![];
+    for e in rd.flatten().take(400) {
+        let n = e.file_name().to_string_lossy().to_lowercase();
+        if n.ends_with(".exe") && !is_noise_exe(&n) {
+            found.push(e.path().to_string_lossy().to_string());
+        }
+    }
+    (found.len() == 1).then(|| found.remove(0))
+}
+
+// نصاب/آپدیتر/کرش‌هندلر/آنتی‌چیت‌های بی‌ربط را از فهرست بیرون می‌گذارد
+fn is_noise_exe(n: &str) -> bool {
+    const BAD: [&str; 21] = ["unins", "uninstall", "setup", "install", "update", "crash",
+        "helper", "report", "vcredist", "vc_redist", "dxsetup", "oalinst", "elevat", "maint",
+        "repair", "register", "diagnos", "notif", "7za", "aria2", "shabgard"];
+    BAD.iter().any(|b| n.contains(b))
+}
+
+fn pretty_name(exe: &str) -> String {
+    let low = exe.to_lowercase();
+    let stem = low.trim_end_matches(".exe");
+    let s: String = stem.chars().map(|c| if c == '-' || c == '_' { ' ' } else { c }).collect();
+    let mut ch = s.chars();
+    match ch.next() {
+        Some(c) => c.to_uppercase().to_string() + ch.as_str(),
+        None => exe.to_string(),
+    }
+}
+
+fn walk_exes(dir: &std::path::Path, depth: u32, out: &mut Vec<String>) {
+    if depth == 0 || out.len() >= 3000 { return; }
+    let Ok(rd) = std::fs::read_dir(dir) else { return; };
+    for e in rd.flatten() {
+        if out.len() >= 3000 { return; }
+        let p = e.path();
+        let Ok(ft) = e.file_type() else { continue; };
+        if ft.is_dir() {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            if n.starts_with('$') || matches!(n.as_str(),
+                "installer" | "winsxs" | "windowsapps" | "temp" | "cache" | "common files"
+                | "windows defender" | "updates") { continue; }
+            walk_exes(&p, depth - 1, out);
+        } else if ft.is_file() {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            if n.ends_with(".exe") && !is_noise_exe(&n) {
+                out.push(p.to_string_lossy().to_string());
+            }
+        }
+    }
+}
+
+#[repr(C)]
+struct ProcEntryW {
+    dw_size: u32,
+    cnt_usage: u32,
+    th32_process_id: u32,
+    th32_default_heap_id: usize,
+    th32_module_id: u32,
+    cnt_threads: u32,
+    th32_parent_process_id: u32,
+    pc_pri_class_base: i32,
+    dw_flags: u32,
+    sz_exe_file: [u16; 260],
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> *mut core::ffi::c_void;
+    fn Process32FirstW(s: *mut core::ffi::c_void, e: *mut ProcEntryW) -> i32;
+    fn Process32NextW(s: *mut core::ffi::c_void, e: *mut ProcEntryW) -> i32;
+    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut core::ffi::c_void;
+    fn CloseHandle(h: *mut core::ffi::c_void) -> i32;
+    fn QueryFullProcessImageNameW(h: *mut core::ffi::c_void, flags: u32,
+                                  buf: *mut u16, size: *mut u32) -> i32;
+}
+
+// مسیرِ کاملِ همهٔ پروسه‌های در حالِ اجرا (پروسه‌هایی که دسترسی نداریم رد می‌شوند)
+fn running_paths() -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(0x2, 0);
+        if snap.is_null() || snap as isize == -1 { return out; }
+        let mut e: ProcEntryW = std::mem::zeroed();
+        e.dw_size = std::mem::size_of::<ProcEntryW>() as u32;
+        let mut ok = Process32FirstW(snap, &mut e);
+        while ok != 0 {
+            if e.th32_process_id != 0 {
+                let h = OpenProcess(0x1000, 0, e.th32_process_id);   // QUERY_LIMITED_INFORMATION
+                if !h.is_null() {
+                    let mut buf = [0u16; 1024];
+                    let mut sz = 1024u32;
+                    if QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut sz) != 0 && sz > 0 {
+                        out.push(String::from_utf16_lossy(&buf[..sz as usize]));
+                    }
+                    CloseHandle(h);
+                }
+            }
+            ok = Process32NextW(snap, &mut e);
+        }
+        CloseHandle(snap);
+    }
+    out
+}
+
+fn scan_installed_apps() -> Vec<InstalledApp> {
     use std::collections::HashMap;
-    #[link(name = "user32")]
-    extern "system" {
-        fn EnumWindows(cb: usize, lparam: isize) -> i32;
-        fn IsWindowVisible(h: *mut core::ffi::c_void) -> i32;
-        fn GetWindowTextW(h: *mut core::ffi::c_void, buf: *mut u16, max: i32) -> i32;
-        fn GetWindowThreadProcessId(h: *mut core::ffi::c_void, pid: *mut u32) -> u32;
-        fn IsIconic(h: *mut core::ffi::c_void) -> i32;
+    let mut map: HashMap<String, InstalledApp> = HashMap::new();
+
+    // ۱) پوشه‌های نصب
+    let mut paths: Vec<String> = vec![];
+    for var in ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"] {
+        if let Ok(d) = std::env::var(var) { walk_exes(std::path::Path::new(&d), 4, &mut paths); }
     }
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut core::ffi::c_void;
-        fn CloseHandle(h: *mut core::ffi::c_void) -> i32;
-        fn QueryFullProcessImageNameW(h: *mut core::ffi::c_void, flags: u32,
-                                      buf: *mut u16, size: *mut u32) -> i32;
+    if let Ok(la) = std::env::var("LOCALAPPDATA") {
+        walk_exes(&std::path::Path::new(&la).join("Programs"), 4, &mut paths);
     }
-    struct Ctx { apps: HashMap<String, RunningApp> }
-    unsafe extern "system" fn cb(hwnd: *mut core::ffi::c_void, lparam: isize) -> i32 {
-        let ctx = &mut *(lparam as *mut Ctx);
-        if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 { return 1; }
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, &mut pid);
-        if pid == 0 { return 1; }
-        let mut title = [0u16; 256];
-        let n = GetWindowTextW(hwnd, title.as_mut_ptr(), 256);
-        let title = String::from_utf16_lossy(&title[..n.max(0) as usize]);
-        if title.is_empty() { return 1; }   // فقط پنجره‌های واقعی
-        // مسیرِ exe از PID
-        let h = OpenProcess(0x1000, 0, pid);   // PROCESS_QUERY_LIMITED_INFORMATION
-        if h.is_null() { return 1; }
-        let mut path = [0u16; 1024];
-        let mut sz = 1024u32;
-        let ok = QueryFullProcessImageNameW(h, 0, path.as_mut_ptr(), &mut sz);
-        CloseHandle(h);
-        if ok == 0 || sz == 0 { return 1; }
-        let full = String::from_utf16_lossy(&path[..sz as usize]);
-        let low = full.to_lowercase();
-        // خودمان و اجزای ویندوز را نشان نده
-        if low.contains("shabgard.exe") || low.ends_with("\\system32\\") { return 1; }
-        let exe = full.rsplit('\\').next().unwrap_or("").to_lowercase();
-        if exe.is_empty() { return 1; }
-        let is_store = low.contains("\\windowsapps\\") || low.contains("\\systemapps\\");
-        let name = exe.trim_end_matches(".exe").to_string();
-        let entry = ctx.apps.entry(exe.clone()).or_insert_with(|| RunningApp {
-            name: name.clone(), exe, path: full.clone(), title: title.clone(), is_store,
+    for full in paths {
+        let key = full.to_lowercase();
+        let exe = key.rsplit('\\').next().unwrap_or("").to_string();
+        if exe.is_empty() { continue; }
+        map.entry(key).or_insert_with(|| InstalledApp {
+            name: pretty_name(&exe), exe, path: full, running: false,
+            store: false, source: "disk".into(),
         });
-        // عنوانِ طولانی‌تر = نمایانگرتر
-        if title.len() > entry.title.len() { entry.title = title; }
-        1
     }
-    let mut ctx = Ctx { apps: HashMap::new() };
-    unsafe { EnumWindows(cb as *const () as usize, &mut ctx as *mut Ctx as isize); }
-    let mut v: Vec<RunningApp> = ctx.apps.into_values().collect();
-    v.sort_by(|a, b| a.name.cmp(&b.name));
-    v.truncate(200);
+
+    // ۲) رجیستری — نامِ نمایشی و exeِ واقعیِ برنامه‌های نصب‌شده
+    unsafe {
+        for (root, extra) in [(HKLM, WOW64_64), (HKLM, WOW64_32), (HKCU, 0u32)] {
+            let Some(root_key) = reg_open(root, UNINSTALL, extra) else { continue };
+            let mut idx = 0u32;
+            loop {
+                let mut nb = [0u16; 255];
+                let mut nl = nb.len() as u32;
+                if RegEnumKeyExW(root_key, idx, nb.as_mut_ptr(), &mut nl, std::ptr::null_mut(),
+                                 std::ptr::null_mut(), std::ptr::null_mut(),
+                                 std::ptr::null_mut()) != 0 { break; }
+                idx += 1;
+                let sub = String::from_utf16_lossy(&nb[..nl as usize]);
+                let Some(ch) = reg_open(root, &format!("{UNINSTALL}\\{sub}"), extra) else { continue };
+                let name = reg_string(ch, "DisplayName");
+                // SystemComponent = 1 → جزءِ ویندوز است، نشان نده
+                let mut sys = [0u8; 4];
+                let mut l = 4u32;
+                let nm = wide("SystemComponent");
+                let is_sys = RegQueryValueExW(ch, nm.as_ptr(), std::ptr::null_mut(),
+                    std::ptr::null_mut(), sys.as_mut_ptr(), &mut l) == 0 && sys[0] != 0;
+                let icon = reg_string(ch, "DisplayIcon");
+                let loc = reg_string(ch, "InstallLocation");
+                RegCloseKey(ch);
+                if is_sys { continue; }
+                let Some(name) = name else { continue };
+                let path = icon.as_deref().and_then(icon_exe)
+                    .or_else(|| loc.as_deref().and_then(pick_exe_in));
+                let Some(path) = path else { continue };
+                let key = path.to_lowercase();
+                let exe = key.rsplit('\\').next().unwrap_or("").to_string();
+                let store = key.contains("\\windowsapps\\");
+                let entry = map.entry(key).or_insert_with(|| InstalledApp {
+                    name: name.clone(), exe, path: path.clone(), running: false,
+                    store, source: "installed".into(),
+                });
+                entry.name = name;          // نامِ رجیستری بر نامِ فایل اولویت دارد
+                entry.source = "installed".into();
+                entry.store = store;
+            }
+            RegCloseKey(root_key);
+        }
+    }
+
+    // ۳) در حالِ اجرا (شاملِ چیزهایی که در دو مرحلهٔ بالا نیستند)
+    for full in running_paths() {
+        let key = full.to_lowercase();
+        // سرویس/هلپرهای خودِ ویندوز و خودمان را نشان نده
+        if key.contains("\\windows\\system32\\") || key.contains("\\windows\\systemapps\\")
+            || key.contains("\\windows defender\\") || key.contains("\\shabgard.exe") { continue; }
+        let exe = key.rsplit('\\').next().unwrap_or("").to_string();
+        if exe.is_empty() || !exe.ends_with(".exe") { continue; }
+        let entry = map.entry(key.clone()).or_insert_with(|| InstalledApp {
+            name: pretty_name(&exe), exe, path: full.clone(), running: true,
+            store: key.contains("\\windowsapps\\"), source: "running".into(),
+        });
+        entry.running = true;
+    }
+
+    // ترتیب: در حالِ اجرا ← نصب‌شده (نامِ واقعی) ← exeهای خامِ پوشه‌ها
+    fn rank(a: &InstalledApp) -> u8 {
+        if a.running { 0 } else if a.source == "installed" { 1 } else { 2 }
+    }
+    let mut v: Vec<InstalledApp> = map.into_values().collect();
+    v.sort_by(|a, b| rank(a).cmp(&rank(b))
+        .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    v.truncate(1200);
+    v
+}
+
+// فهرست یک‌بار خوانده و کش می‌شود؛ دکمهٔ «اسکن» با force آن را نو می‌کند.
+#[tauri::command]
+async fn list_apps(force: Option<bool>) -> Vec<InstalledApp> {
+    static CACHE: std::sync::Mutex<Option<Vec<InstalledApp>>> = std::sync::Mutex::new(None);
+    if !force.unwrap_or(false) {
+        if let Ok(g) = CACHE.lock() {
+            if let Some(v) = g.as_ref() { return v.clone(); }
+        }
+    }
+    let v = tauri::async_runtime::spawn_blocking(scan_installed_apps)
+        .await.unwrap_or_default();
+    if let Ok(mut g) = CACHE.lock() { *g = Some(v.clone()); }
     v
 }
 
@@ -406,7 +619,7 @@ fn main() {
         })
                     .invoke_handler(tauri::generate_handler![
                 opts_state,
-            list_servers, cores_status, install_cores, test_all, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, list_running_apps, check_update, install_update, detect_net, exit_info, analyze_net
+            list_servers, cores_status, install_cores, test_all, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, list_apps, check_update, install_update, detect_net, exit_info, analyze_net
         ])
         .run(tauri::generate_context!())
         .expect("error running shabgard");

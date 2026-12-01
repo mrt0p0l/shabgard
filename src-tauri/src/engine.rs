@@ -2147,23 +2147,34 @@ fn build_singbox_proxy_config(link: &str, port: u16, mport: u16) -> Option<Value
 // فرمتِ ذخیره: هر قاعده «<مقدار>:<mode>:<kind>» است:
 //   kind = n → process_name (chrome.exe)   |   kind = p → process_path_regex
 //   mode = p/d/b  (proxy/direct/block). «سیستم» یعنی بدونِ قاعده — ذخیره نمی‌شود.
-fn app_rule_entries(specs: &[String]) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
-    fn escape_re(s: &str) -> String {
-        s.chars().map(|c| if "\\.^$|?*+()[]{}".contains(c) { format!("\\{c}") } else { c.to_string() }).collect()
+fn re_escape(s: &str) -> String {
+    s.chars().map(|c| if "\\.^$|?*+()[]{}".contains(c) { format!("\\{c}") } else { c.to_string() }).collect()
+}
+
+// تجزیهٔ قاعده — از راست، چون مسیرِ ویندوز خودش «:» دارد (C:\…).
+// قبلاً از چپ split می‌شد و قاعده‌های مسیری (کلیدِ اصلیِ per-app) کامل دور
+// ریخته می‌شدند: "C:\App\a.exe:p:p" → ["C", "\\App\\a.exe", "p", "p"] → continue.
+fn parse_app_rule(s: &str) -> Option<(String, String, String)> {
+    let parts: Vec<&str> = s.trim().rsplitn(3, ':').collect();
+    match parts.as_slice() {
+        [k, m, v] if (*k == "n" || *k == "p") && matches!(*m, "p" | "d" | "b") =>
+            Some((v.to_string(), m.to_string(), k.to_string())),
+        // فرمتِ کوتاهِ قدیمی: "chrome.exe:p"
+        [m, v] if matches!(*m, "p" | "d" | "b") =>
+            Some((v.to_string(), m.to_string(), "n".to_string())),
+        _ => None,
     }
+}
+
+fn app_rule_entries(specs: &[String]) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
     let (mut px, mut dr, mut bl) = (vec![], vec![], vec![]);
     for s in specs {
-        // فرمت‌های قدیمی هم قبول باشند: "chrome.exe:p"
-        let parts: Vec<&str> = s.split(':').collect();
-        let (val, mode, kind) = match parts.as_slice() {
-            [v, m] => (v.trim(), *m, "n"),
-            [v, m, k] => (v.trim(), *m, *k),
-            _ => continue,
-        };
+        let Some((val, mode, kind)) = parse_app_rule(s) else { continue };
+        let (val, mode, kind) = (val.trim(), mode.as_str(), kind.as_str());
         if val.is_empty() { continue; }
         let rule = if kind == "p" {
             // مسیرِ کامل → regex با case-insensitive (UWPها مسیرشان WindowsApps است)
-            json!({ "process_path_regex": [format!("(?i){}", escape_re(val))] })
+            json!({ "process_path_regex": [format!("(?i){}", re_escape(val))] })
         } else {
             let name = val.to_lowercase();
             if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-') { continue; }
@@ -2215,16 +2226,21 @@ fn build_tun_config_apps(link: &str, game: bool, bypass_iran: bool, apps: &[Stri
     if !px.is_empty() { rules.append(&mut px); }
     if !dr.is_empty() {
         rules.append(&mut dr);
-        // DNSِ برنامه‌های direct هم باید مستقیم resolve شود وگرنه IP تونل میگیرند
-        let names: Vec<String> = apps.iter().filter_map(|s| {
-            let parts: Vec<&str> = s.split(':').collect();
-            match parts.as_slice() {
-                [v, "d"] | [v, "d", "n"] => Some(v.trim().to_lowercase()),
-                _ => None,
-            }
-        }).collect();
+        // DNSِ برنامه‌های direct هم باید مستقیم resolve شود وگرنه IP تونل می‌گیرند
+        let mut names: Vec<String> = vec![];
+        let mut paths: Vec<String> = vec![];
+        for s in apps {
+            let Some((v, m, k)) = parse_app_rule(s) else { continue };
+            if m != "d" { continue; }
+            let v = v.trim().to_lowercase();
+            if v.is_empty() { continue; }
+            if k == "p" { paths.push(format!("(?i){}", re_escape(&v))); } else { names.push(v); }
+        }
         if !names.is_empty() {
             rules.push(json!({ "process_name": names, "protocol": "dns", "action": "hijack-dns" }));
+        }
+        if !paths.is_empty() {
+            rules.push(json!({ "process_path_regex": paths, "protocol": "dns", "action": "hijack-dns" }));
         }
     }
     // بایپسِ ایران: سایت‌های ایرانی مستقیم بروند (سریع‌تر + نیم‌بها + سرور لو نرود)

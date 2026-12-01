@@ -80,6 +80,11 @@ const I18N = {
     pa_title:"کنترلِ برنامه‌ها (حالتِ TUN)",
     pa_hint:"برای هر برنامه بگو از تونل برود، مستقیم، یا کلاً بلاک شود. فقط در حالتِ TUN/گیم اعمال می‌شود. نامِ پروسه را بنویس (مثلاً chrome.exe) و حالتش را انتخاب کن.",
     pa_proxy:"از تونل", pa_direct:"مستقیم", pa_block:"بلاک",
+    pap_search:"جستجوی برنامه…", pap_scan:"اسکنِ سیستم", pap_all:"همه", pap_run:"در حال اجرا", pap_mine:"قاعده‌های من",
+    pap_system:"سیستم", pap_tunnel_n:"{n} از تونل", pap_direct_n:"{n} مستقیم", pap_block_n:"{n} بلاک", pap_total:"{n} برنامه",
+    pap_empty:"برای دیدنِ همهٔ برنامه‌های سیستم، «اسکنِ سیستم» را بزن", pap_none:"چیزی پیدا نشد",
+    pap_scanning:"در حال خواندنِ برنامه‌های سیستم…", pap_found:"{n} برنامه پیدا شد — برای هرکدام حالت را انتخاب کن",
+    pap_more:"نمایشِ بیشتر", pap_bad:"نام نامعتبر — مثال: chrome.exe یا مسیرِ کامل",
   },
   en: {
     off:"Off", on:"Connected", brand:"Shabgard",
@@ -152,6 +157,11 @@ const I18N = {
     pa_title:"Per-app control (TUN mode)",
     pa_hint:"Choose whether each app goes through the tunnel, directly, or is blocked. Applies in TUN/Game mode. Type the process name (e.g. chrome.exe) and pick a mode.",
     pa_proxy:"via tunnel", pa_direct:"direct", pa_block:"block",
+    pap_search:"Search apps…", pap_scan:"Scan system", pap_all:"All", pap_run:"Running", pap_mine:"My rules",
+    pap_system:"System", pap_tunnel_n:"{n} via tunnel", pap_direct_n:"{n} direct", pap_block_n:"{n} blocked", pap_total:"{n} apps",
+    pap_empty:"Press Scan system to list every app installed on this PC", pap_none:"Nothing found",
+    pap_scanning:"Reading the system's apps…", pap_found:"{n} apps found — pick a mode for each",
+    pap_more:"Show more", pap_bad:"Invalid — e.g. chrome.exe or a full path",
   },
 };
 const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.fa[k] || k;
@@ -734,6 +744,7 @@ $$(".tab").forEach(t => t.onclick = () => {
   $$(".panel").forEach(x => x.classList.remove("active"));
   t.classList.add("active");
   $("#tab-" + t.dataset.tab).classList.add("active");
+  if (t.dataset.tab === "myconfig" && !paLoaded) paLoad(false);
 });
 
 // ---------- لیستِ سرورها ----------
@@ -1320,127 +1331,185 @@ $("#btnTest").onclick = async () => {
 };
 $("#btnRefresh").onclick = () => loadServers();
 
-// ---------- پرفراپ — کنترلِ per-app در TUN ----------
-// قاعده: "<مقدار>:<p|d|b>:<n|p>"  → n=نامِ پروسه، p=مسیرِ کامل (برای UWP)
+// ---------- کنترلِ برنامه‌ها (per-app) — بازنویسی‌شده ----------
+// قاعده در localStorage: "<مقدار>:<mode>:<kind>"
+//   mode = p (از تونل) | d (مستقیم) | b (بلاک)
+//   kind = n (نامِ پروسه، chrome.exe) | p (مسیرِ کامل — برای UWP و exeهای تکراری)
+// ⚠️ مسیرِ ویندوز خودش «:» دارد (C:\…)، پس تجزیه باید از راست انجام شود.
+// نسخهٔ قبلی از چپ split می‌کرد و «C:\Program Files\x\app.exe:p:p» را به val="C"
+// تبدیل می‌کرد؛ نتیجه: قاعده‌های مسیری هیچ‌وقت اعمال نمی‌شدند.
 let paRules = [];
-try { paRules = JSON.parse(localStorage.getItem("pa_rules") || "[]"); } catch (e) {}
-function paSave() { try { localStorage.setItem("pa_rules", JSON.stringify(paRules)); } catch (e) {} renderPa(); }
-const PA_MODE_FA = { p: "از تونل", d: "مستقیم", b: "بلاک" };
-const PA_MODE_EN = { p: "via tunnel", d: "direct", b: "block" };
-function paRuleKey(val, kind) { return val.toLowerCase() + ":" + kind; }
-function paFind(val, kind) {
-  const k = paRuleKey(val, kind);
-  return paRules.find(r => r.startsWith(k));
+try {
+  const v = JSON.parse(localStorage.getItem("pa_rules") || "[]");
+  if (Array.isArray(v)) paRules = v.filter(x => typeof x === "string");
+} catch (e) { paRules = []; }
+
+let PA_APPS = [];        // فهرستِ کاملِ exeهای سیستم (از Rust)
+let paFilter = "all";    // all | run | mine
+let paShown = 60;
+let paLoading = false, paLoaded = false;
+
+const PA_SEG = ["s", "p", "d", "b"];
+const PA_LABEL = { s: "pap_system", p: "pa_proxy", d: "pa_direct", b: "pa_block" };
+
+function paSave() { try { localStorage.setItem("pa_rules", JSON.stringify(paRules)); } catch (e) {} }
+
+function paSplit(rule) {
+  const i = rule.lastIndexOf(":");
+  if (i < 0) return null;
+  const j = rule.lastIndexOf(":", i - 1);
+  if (j < 0) return null;
+  const kind = rule.slice(i + 1).trim();
+  const mode = rule.slice(j + 1, i).trim();
+  const val = rule.slice(0, j);
+  if (!val || (kind !== "n" && kind !== "p") || !/^[pdb]$/.test(mode)) return null;
+  return { val, mode, kind };
 }
-function paSetRule(display, val, kind, mode) {
-  // قبلی همین برنامه را بردار (هر kind) و جدید بگذار
-  paRules = paRules.filter(r => !(r.toLowerCase().startsWith(paRuleKey(val, kind)) ||
-                                  r.toLowerCase().startsWith(paRuleKey(val, kind === "p" ? "n" : "p"))));
-  if (mode && mode !== "s") paRules.push(`${val}:${mode}:${kind}`);
-  paSave();
+
+function paRuleFor(app) {
+  const path = (app.path || "").toLowerCase(), exe = (app.exe || "").toLowerCase();
+  for (const r of paRules) {
+    const p = paSplit(r); if (!p) continue;
+    const v = p.val.trim().toLowerCase();
+    if (p.kind === "p" ? v === path : v === exe) return p;
+  }
+  return null;
 }
-function paDisplayOf(rule) {
-  const [v, m, k] = rule.split(":");
-  let label = v;
-  if (k === "p") { const parts = v.split("\\"); label = parts[parts.length - 1]; }
-  return label;
-}
-function renderPa() {
-  const el = $("#paList"); if (!el) return;
-  el.innerHTML = "";
-  if (!paRules.length) { el.innerHTML = `<div class="mini" style="opacity:.6">${esc(LANG==='fa'?"قاعده‌ای نیست — از «برنامه‌های در حال اجرا» شروع کن":"No rules yet — scan running apps")}</div>`; return; }
-  paRules.forEach((r, i) => {
-    const [, mode] = r.split(":");
-    const label = paDisplayOf(r);
-    const d = document.createElement("div");
-    d.className = "mini";
-    const badge = mode === "b" ? "bad" : mode === "d" ? "mid" : "good";
-    d.innerHTML = `<span class="ping ${badge}">${(LANG==='fa'?PA_MODE_FA:PA_MODE_EN)[mode] || mode}</span>
-                   <span style="flex:1;text-align:right;font-size:12px;direction:ltr;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(label)}">${esc(label)}</span>
-                   <button class="x">×</button>`;
-    d.querySelector(".x").onclick = () => { paRules.splice(i, 1); paSave(); };
-    el.appendChild(d);
+
+// حالتِ یک برنامه را می‌گذارد (قاعدهٔ قبلی‌اش — هر دو نوع — پاک می‌شود)
+function paSet(app, mode) {
+  const path = (app.path || "").toLowerCase(), exe = (app.exe || "").toLowerCase();
+  paRules = paRules.filter(r => {
+    const p = paSplit(r); if (!p) return true;
+    const v = p.val.trim().toLowerCase();
+    return !((p.kind === "p" && v === path) || (p.kind === "n" && v === exe));
   });
-}
-// ── اسکنِ برنامه‌های در حال اجرا (لیستِ زنده با جستجو) ──
-let PA_APPS = [];
-async function paScan() {
-  const btn = $("#paScan"), list = $("#paScanList");
-  btn.disabled = true;
-  status(LANG==='fa'?"در حال خواندنِ برنامه‌های باز…":"Reading running apps…");
-  try { PA_APPS = await call("list_running_apps"); } catch (e) { PA_APPS = []; }
-  btn.disabled = false;
-  renderPaScan();
-  list.style.display = "";
-  status(PA_APPS.length
-    ? (LANG==='fa'?`${PA_APPS.length} برنامهٔ باز — روی هرکدام کلیک کن تا حالتش را بگذاری`:`${PA_APPS.length} running apps — click one to set its mode`)
-    : (LANG==='fa'?"برنامه‌ای پیدا نشد":"Nothing found"));
-}
-function renderPaScan() {
-  const el = $("#paScanList"); if (!el) return;
-  let inp = $("#paSearch");
-  const q = (inp?.value || "").toLowerCase();
-  // ⚠️ قبلاً innerHTML="" خودِ نوارِ جستجو را هم پاک می‌کرد و از نو می‌ساخت؛
-  // نتیجه: با هر تایپ، متن و فوکوس از دست می‌رفت و جستجو عملاً کار نمی‌کرد.
-  // حالا فقط ردیف‌ها بازسازی می‌شوند و input (با متنش) دست‌نخورده می‌ماند.
-  [...el.children].forEach(c => { if (c.id !== "paSearch") c.remove(); });
-  if (!inp) {
-    const s = document.createElement("input");
-    s.id = "paSearch"; s.className = "search"; s.dir = "ltr";
-    s.placeholder = LANG==='fa' ? "جستجو…" : "search…";
-    s.style.cssText = "width:100%;margin-bottom:6px";
-    s.oninput = renderPaScan;
-    el.insertBefore(s, el.firstChild);
-    inp = s;
+  if (mode !== "s") {
+    const val = (app.path || app.exe || "").trim();
+    if (val) paRules.push(val + ":" + mode + ":" + (app.path ? "p" : "n"));
   }
-  const apps = PA_APPS.filter(a => !q || a.name.includes(q) || a.title.toLowerCase().includes(q));
-  for (const a of apps.slice(0, 40)) {
-    const existing = paFind(a.path, "p") || paFind(a.exe, "n");
-    const curMode = existing ? existing.split(":")[1] : "s";
-    const badge = curMode === "s"
-      ? `<span class="ping" style="opacity:.5">${LANG==='fa'?"سیستم":"system"}</span>`
-      : `<span class="ping ${curMode==='b'?'bad':curMode==='d'?'mid':'good'}">${(LANG==='fa'?PA_MODE_FA:PA_MODE_EN)[curMode]}</span>`;
+  paSave(); renderPa();
+}
+
+// فهرستِ نمایش = همهٔ exeهای سیستم + قاعده‌هایی که برنامه‌شان در فهرست نیست
+function paEntries() {
+  const seen = new Set(), out = [];
+  PA_APPS.forEach(a => {
+    if (a.path) seen.add(a.path.toLowerCase());
+    if (a.exe) seen.add(a.exe.toLowerCase());
+    out.push(a);
+  });
+  for (const r of paRules) {
+    const p = paSplit(r); if (!p) continue;
+    const v = p.val.trim().toLowerCase();
+    if (seen.has(v)) continue;
+    seen.add(v);
+    const base = (p.kind === "p" ? p.val.split("\\").pop() : p.val) || p.val;
+    out.push({ name: base.replace(/\.exe$/i, ""), exe: base.toLowerCase(),
+               path: p.kind === "p" ? p.val : "", running: false, store: false, source: "rule" });
+  }
+  return out;
+}
+
+function renderPa() {
+  const list = $("#paList"); if (!list) return;
+  const search = $("#paSearch");
+  if (search) search.placeholder = t("pap_search");
+  const q = ((search && search.value) || "").trim().toLowerCase();
+  const all = paEntries().map(a => ({ a, rule: paRuleFor(a) }));
+  const hit = all.filter(({ a, rule }) => {
+    if (paFilter === "run" && !a.running) return false;
+    if (paFilter === "mine" && !rule) return false;
+    if (!q) return true;
+    return (a.name || "").toLowerCase().includes(q)
+        || (a.exe || "").toLowerCase().includes(q)
+        || (a.path || "").toLowerCase().includes(q);
+  });
+  // شمارشِ قاعده‌ها
+  const cnt = { p: 0, d: 0, b: 0 };
+  all.forEach(({ rule }) => { if (rule) cnt[rule.mode]++; });
+  const sum = $("#paSum");
+  if (sum) sum.innerHTML =
+    `<span>${esc(t("pap_tunnel_n").replace("{n}", cnt.p))}</span>` +
+    `<span>${esc(t("pap_direct_n").replace("{n}", cnt.d))}</span>` +
+    `<span>${esc(t("pap_block_n").replace("{n}", cnt.b))}</span>` +
+    `<span style="opacity:.6">${esc(t("pap_total").replace("{n}", all.length))}</span>`;
+
+  list.innerHTML = "";
+  if (!hit.length) {
+    list.innerHTML = `<div class="empty">${esc(paLoading ? t("pap_scanning")
+      : (all.length ? t("pap_none") : t("pap_empty")))}</div>`;
+  }
+  for (const { a, rule } of hit.slice(0, paShown)) {
+    const mode = rule ? rule.mode : "s";
+    const seg = PA_SEG.map(m =>
+      `<button class="seg-btn${m === mode ? " on " + m : ""}" data-m="${m}">${esc(t(PA_LABEL[m]))}</button>`
+    ).join("");
     const d = document.createElement("div");
-    d.className = "mini";
-    d.innerHTML = `${badge}
-      <span style="flex:1;text-align:right;overflow:hidden">
-        <span style="display:block;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.name)}${a.is_store ? ' <span style="opacity:.55;font-size:10.5px">· Store</span>' : ""}</span>
-        <span style="display:block;font-size:10.5px;opacity:.55;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.title)}</span>
-      </span>
-      <button class="x">×</button>`;
-    // چرخهٔ حالت با کلیک: سیستم ← تونل ← مستقیم ← بلاک
-    d.onclick = (ev) => {
-      if (ev.target.classList.contains("x")) return;
-      const order = ["s","p","d","b"];
-      const next = order[(order.indexOf(curMode) + 1) % order.length];
-      paSetRule(a.name, a.path, "p", next);
-      renderPaScan();
-    };
-    // × = حذف قاعده (برگشت به سیستم)
-    d.querySelector(".x").onclick = (ev) => { ev.stopPropagation(); paSetRule(a.name, a.path, "p", "s"); renderPaScan(); };
-    el.appendChild(d);
+    d.className = "pa-app";
+    d.innerHTML = `<div class="pa-meta">
+        <div class="pa-name"><span>${esc(a.name || a.exe)}</span>
+          ${a.running ? '<i class="pa-dot"></i>' : ""}
+          ${a.store ? '<span class="pa-tag">Store</span>' : ""}</div>
+        <div class="pa-path" title="${esc(a.path || a.exe)}">${esc(a.path || a.exe)}</div>
+      </div>
+      <div class="pa-seg">${seg}</div>`;
+    d.querySelectorAll(".seg-btn").forEach(b => b.onclick = () => paSet(a, b.dataset.m));
+    list.appendChild(d);
   }
-  if (!apps.length) el.insertAdjacentHTML("beforeend", `<div class="mini" style="opacity:.6">—</div>`);
+  const more = $("#paMore");
+  if (more) more.style.display = hit.length > paShown ? "" : "none";
 }
+
+async function paLoad(force) {
+  if (paLoading) return;
+  const btn = $("#paScan");
+  paLoading = true;
+  if (btn) btn.disabled = true;
+  renderPa();
+  status(t("pap_scanning"));
+  try {
+    const apps = await call("list_apps", { force: !!force });
+    PA_APPS = Array.isArray(apps) ? apps : [];
+    paLoaded = true;
+    status(t("pap_found").replace("{n}", PA_APPS.length));
+  } catch (e) {
+    PA_APPS = [];
+    status(t("failed") + " " + e);
+  }
+  paLoading = false;
+  if (btn) btn.disabled = false;
+  renderPa();
+}
+
 const paScanBtn = $("#paScan");
-if (paScanBtn) paScanBtn.onclick = paScan;
-// افزودنِ دستی (مسیر یا نام)
+if (paScanBtn) paScanBtn.onclick = () => paLoad(true);
+const paSearchEl = $("#paSearch");
+if (paSearchEl) paSearchEl.oninput = () => { paShown = 60; renderPa(); };
+$$(".pa-chips .chip").forEach(c => c.onclick = () => {
+  paFilter = c.dataset.f; paShown = 60;
+  $$(".pa-chips .chip").forEach(x => x.classList.toggle("on", x === c));
+  renderPa();
+});
+const paMoreBtn = $("#paMoreBtn");
+if (paMoreBtn) paMoreBtn.onclick = () => { paShown += 60; renderPa(); };
+
+// افزودنِ دستی (برنامه‌ای که در فهرست نبود: نامِ exe یا مسیرِ کامل)
 const paAddBtn = $("#paAdd");
 if (paAddBtn) paAddBtn.onclick = () => {
-  const raw = ($("#paName").value || "").trim();
-  if (!raw) return;
+  const el = $("#paName");
+  const raw = ((el && el.value) || "").trim();
   const mode = $("#paMode").value;
-  if (raw.includes("\\")) {           // مسیرِ کامل → regex مسیر (UWP هم می‌گیرد)
-    paSetRule(raw.split("\\").pop(), raw, "p", mode);
-  } else {                            // فقط اسم → process_name
+  if (!raw) return;
+  if (raw.includes("\\")) {                       // مسیرِ کامل → قاعدهٔ مسیری
+    const exe = raw.split("\\").pop();
+    paSet({ name: exe.replace(/\.exe$/i, ""), exe: exe.toLowerCase(), path: raw }, mode);
+  } else {                                        // فقط نام → قاعدهٔ نامی
     const name = raw.toLowerCase().endsWith(".exe") ? raw.toLowerCase() : raw.toLowerCase() + ".exe";
-    if (!/^[a-z0-9._-]+\.exe$/.test(name)) {
-      status(LANG==='fa' ? "نام نامعتبر — مثال: chrome.exe یا مسیرِ کامل" : "Invalid — e.g. chrome.exe or a full path");
-      return;
-    }
-    paSetRule(raw, name, "n", mode);
+    if (!/^[a-z0-9._-]+\.exe$/.test(name)) { status(t("pap_bad")); return; }
+    paSet({ name: name.replace(/\.exe$/, ""), exe: name, path: "" }, mode);
   }
-  $("#paName").value = "";
+  if (el) el.value = "";
 };
 renderPa();
 

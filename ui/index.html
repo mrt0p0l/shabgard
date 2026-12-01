@@ -269,10 +269,21 @@
     <div class="minilist" id="subList"></div>
 
     <h3><svg class="ic"><use href="#ic-gamepad"/></svg><span data-i18n="pa_title">کنترلِ برنامه‌ها (حالتِ TUN)</span></h3>
-    <p class="hint" data-i18n="pa_hint">برای هر برنامه بگو از تونل برود، مستقیم، یا بلاک شود. برنامه‌های در حال اجرا را می‌بینی — روی هرکدام حالت بگذار. برنامه‌های Store هم پشتیبانی می‌شوند.</p>
-    <div class="pa-row">
-      <button class="btn primary" id="paScan"><svg class="ic"><use href="#ic-search"/></svg><span data-i18n="pa_scan">برنامه‌های در حال اجرا</span></button>
-      <input class="search grow" id="paName" dir="ltr" placeholder="C:\...\app.exe یا app.exe" />
+    <p class="hint" data-i18n="pa_hint">برای هر برنامه بگو از تونل برود، مستقیم، یا کلاً بلاک شود. فقط در حالتِ TUN/گیم اعمال می‌شود.</p>
+    <div class="pa-bar">
+      <input class="search grow" id="paSearch" dir="ltr" placeholder="Search apps…" />
+      <button class="btn primary" id="paScan"><svg class="ic"><use href="#ic-refresh"/></svg><span data-i18n="pap_scan">اسکنِ سیستم</span></button>
+    </div>
+    <div class="pa-chips">
+      <button class="chip on" data-f="all" data-i18n="pap_all">همه</button>
+      <button class="chip" data-f="run" data-i18n="pap_run">در حال اجرا</button>
+      <button class="chip" data-f="mine" data-i18n="pap_mine">قاعده‌های من</button>
+    </div>
+    <div class="pa-sum" id="paSum"></div>
+    <div class="pa-list" id="paList"></div>
+    <div class="pa-more" id="paMore" style="display:none"><button class="btn mini" id="paMoreBtn"><span data-i18n="pap_more">نمایشِ بیشتر</span></button></div>
+    <div class="pa-bar" style="margin-top:8px">
+      <input class="search grow" id="paName" dir="ltr" placeholder="C:\...\app.exe" />
       <select id="paMode">
         <option value="p" data-i18n="pa_proxy">از تونل</option>
         <option value="d" data-i18n="pa_direct">مستقیم</option>
@@ -280,9 +291,6 @@
       </select>
       <button class="btn green" id="paAdd"><svg class="ic"><use href="#ic-plus"/></svg></button>
     </div>
-    <!-- لیستِ برنامه‌های در حال اجرا (بعد از اسکن) -->
-    <div class="minilist pa-scan" id="paScanList" style="display:none"></div>
-    <div class="minilist" id="paList"></div>
   </section>
 
   <!-- ===== Blackout tab ===== -->

@@ -140,11 +140,41 @@ h3{font-size:14px;text-align:right;margin:14px 0 6px;color:var(--fg)}
 .sub-row{display:flex;gap:8px;flex-wrap:wrap}
 .sub-row .grow{flex:1;min-width:140px}
 .minilist{overflow-y:auto;max-height:150px;background:var(--card);border:1px solid var(--edge);border-radius:var(--radius-sm);padding:6px}
-/* پرفراپ — ردیفِ افزودنِ قاعدهٔ per-app — wrap تا در پنجرهٔ کوچک بیرون نزند */
-.pa-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.pa-row .search{flex:1;min-width:140px}
-.pa-row select{height:34px;border-radius:var(--radius-sm);border:1px solid var(--edge);
+/* کنترلِ برنامه‌ها (per-app) — بازنویسی‌شده */
+.pa-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pa-bar .search{flex:1;min-width:150px}
+.pa-bar select{height:34px;border-radius:var(--radius-sm);border:1px solid var(--edge);
   background:var(--card2);color:var(--fg);font-family:inherit;padding:0 10px;font-size:12.5px}
+.pa-chips{display:flex;gap:6px;margin:8px 0 6px;flex-wrap:wrap}
+.pa-chips .chip{background:var(--card2);border:1px solid var(--edge);color:var(--mut);
+  font-family:inherit;font-size:12px;padding:5px 12px;border-radius:var(--pill);cursor:pointer;transition:.15s}
+.pa-chips .chip:hover{color:var(--fg)}
+.pa-chips .chip.on{background:color-mix(in srgb,var(--blue) 22%,transparent);border-color:var(--blue);
+  color:var(--fg);font-weight:700}
+.pa-sum{font-size:11.5px;color:var(--mut);margin-bottom:6px;display:flex;gap:12px;flex-wrap:wrap}
+.pa-list{background:var(--card);border:1px solid var(--edge);border-radius:var(--radius-sm);
+  padding:6px;max-height:360px;overflow-y:auto;min-height:52px}
+.pa-app{display:flex;align-items:center;gap:10px;background:var(--card2);
+  border-radius:var(--radius-sm);padding:7px 9px;margin-bottom:5px}
+.pa-app .pa-meta{flex:1;min-width:0}
+.pa-app .pa-name{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pa-app .pa-path{font-size:10.5px;opacity:.5;direction:ltr;text-align:left;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pa-app .pa-dot{width:6px;height:6px;border-radius:50%;background:var(--grn);flex:0 0 auto;
+  box-shadow:0 0 6px var(--grn)}
+.pa-app .pa-tag{font-size:9.5px;opacity:.6;border:1px solid var(--edge);border-radius:var(--pill);padding:0 5px}
+.pa-seg{display:flex;flex:0 0 auto;border:1px solid var(--edge);border-radius:var(--radius-sm);overflow:hidden}
+.pa-seg .seg-btn{background:transparent;border:none;border-inline-start:1px solid var(--edge);
+  color:var(--mut);font-family:inherit;font-size:11px;padding:5px 8px;cursor:pointer;transition:.15s}
+.pa-seg .seg-btn:first-child{border-inline-start:none}
+.pa-seg .seg-btn:hover{background:color-mix(in srgb,var(--fg) 8%,transparent);color:var(--fg)}
+.pa-seg .seg-btn.on{font-weight:700;color:#fff}
+.pa-seg .seg-btn.on.s{background:color-mix(in srgb,var(--mut) 45%,transparent)}
+.pa-seg .seg-btn.on.p{background:var(--grn)}
+.pa-seg .seg-btn.on.d{background:var(--amber)}
+.pa-seg .seg-btn.on.b{background:var(--red)}
+.pa-more{display:flex;justify-content:center;margin:4px 0 6px}
 /* لیستِ برنامه‌های در حالِ اجرا — کلیک روی ردیف = چرخشِ حالت */
 .minilist .mini{cursor:pointer}
 .minilist .mini:hover{background:color-mix(in srgb,var(--grn) 7%,transparent)}
