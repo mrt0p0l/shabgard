@@ -78,9 +78,9 @@ const I18N = {
     upd_available:"نسخهٔ جدید {v} موجود است", upd_install:"دانلود و نصب",
     upd_downloading:"در حال دانلود… (چند دقیقه)", upd_check_fail:"بررسیِ به‌روزرسانی ناموفق (اینترنت؟)",
     pa_title:"کنترلِ برنامه‌ها",
-    pa_hint:"برای هر برنامه بگو از تونل برود، مستقیم، یا کلاً بلاک شود. هم در TUN/گیم و هم با پراکسیِ سیستم اعمال می‌شود (در پراکسی فقط برنامه‌هایی که از پراکسیِ ویندوز پیروی می‌کنند؛ برای پوششِ کامل TUN). نامِ پروسه را بنویس (مثلاً chrome.exe) و حالتش را انتخاب کن.",
-    pa_proxy:"از تونل", pa_direct:"مستقیم", pa_block:"بلاک",
-    pap_search:"جستجوی برنامه…", pap_scan:"اسکنِ سیستم", pap_all:"همه", pap_run:"در حال اجرا", pap_mine:"قاعده‌های من",
+    pa_hint:"برای هر برنامه بگو از تونل برود، مستقیم، یا کلاً بلاک شود. هم در TUN/گیم و هم با پراکسیِ سیستم اعمال می‌شود (در پراکسی فقط برنامه‌هایی که از پراکسیِ ویندوز پیروی می‌کنند؛ برای پوششِ کامل TUN). برنامه‌های گیمینگ/صوتی (Discord, Spotify, Steam, Rockstar, FiveM) معمولاً از پراکسیِ ویندوز پیروی نمی‌کنند → حالتِ TUN یا گیم را روشن کن. برخی بازی‌ها با anti-cheat روی TUN حساس‌اند: آن‌ها را روی «مستقیم» بگذار. نامِ پروسه را بنویس (مثلاً chrome.exe) و حالتش را انتخاب کن.",
+    pa_proxy:"از تونل", pa_direct:"مستقیم", pa_block:"بلاک", pa_gaming_applied:"{n} برنامهٔ گیمینگ به «از تونل» تنظیم شد — برای واقعی‌شدن، حالتِ TUN/گیم را روشن کن",
+    pap_search:"جستجوی برنامه…", pap_scan:"اسکنِ سیستم", pap_gaming:"پیش‌فرضِ گیمینگ", pap_all:"همه", pap_run:"در حال اجرا", pap_mine:"قاعده‌های من",
     pap_system:"سیستم", pap_tunnel_n:"{n} از تونل", pap_direct_n:"{n} مستقیم", pap_block_n:"{n} بلاک", pap_total:"{n} برنامه",
     pap_empty:"برای دیدنِ همهٔ برنامه‌های سیستم، «اسکنِ سیستم» را بزن", pap_none:"چیزی پیدا نشد",
     pap_scanning:"در حال خواندنِ برنامه‌های سیستم…", pap_found:"{n} برنامه پیدا شد — برای هرکدام حالت را انتخاب کن",
@@ -155,9 +155,9 @@ const I18N = {
     upd_available:"New version {v} available", upd_install:"Download & install",
     upd_downloading:"Downloading… (a few minutes)", upd_check_fail:"Update check failed (offline?)",
     pa_title:"Per-app control",
-    pa_hint:"Choose whether each app goes through the tunnel, directly, or is blocked. Works in TUN/Game mode and with the system proxy (in proxy mode only apps that honour the Windows proxy; use TUN for full coverage). Type the process name (e.g. chrome.exe) and pick a mode.",
-    pa_proxy:"via tunnel", pa_direct:"direct", pa_block:"block",
-    pap_search:"Search apps…", pap_scan:"Scan system", pap_all:"All", pap_run:"Running", pap_mine:"My rules",
+    pa_hint:"Choose whether each app goes through the tunnel, directly, or is blocked. Works in TUN/Game mode and with the system proxy (in proxy mode only apps that honour the Windows proxy; use TUN for full coverage). Gaming/voice apps (Discord, Spotify, Steam, Rockstar, FiveM) usually ignore the Windows proxy → turn on TUN or Game mode. Some games' anti-cheat is sensitive to TUN: set those to direct. Type the process name (e.g. chrome.exe) and pick a mode.",
+    pa_proxy:"via tunnel", pa_direct:"direct", pa_block:"block", pa_gaming_applied:"{n} gaming apps set to via-tunnel — turn on TUN/Game mode for them to actually use it",
+    pap_search:"Search apps…", pap_scan:"Scan system", pap_gaming:"Gaming defaults", pap_all:"All", pap_run:"Running", pap_mine:"My rules",
     pap_system:"System", pap_tunnel_n:"{n} via tunnel", pap_direct_n:"{n} direct", pap_block_n:"{n} blocked", pap_total:"{n} apps",
     pap_empty:"Press Scan system to list every app installed on this PC", pap_none:"Nothing found",
     pap_scanning:"Reading the system's apps…", pap_found:"{n} apps found — pick a mode for each",
@@ -1515,6 +1515,39 @@ async function paLoad(force) {
 
 const paScanBtn = $("#paScan");
 if (paScanBtn) paScanBtn.onclick = () => paLoad(true);
+
+// پیش‌فرضِ گیمینگ: برنامه‌های رایجِ گیمرها/صوتی را «از تونل» می‌گذارد.
+// این اپ‌ها (Discord/Spotify/Steam/Rockstar/FiveM/...) معمولاً از پراکسیِ ویندوز
+// پیروی نمی‌کنند، پس در عمل فقط در حالتِ TUN/گیم واقعاً از تونل رد می‌شوند —
+// پیامِ راهنما کاربر را به TUN/گیم هدایت می‌کند.
+const GAMING_APPS = ["Discord.exe", "Spotify.exe", "steam.exe", "steamwebhelper.exe",
+  "EpicGamesLauncher.exe", "SocialClubHelper.exe", "RockstarService.exe",
+  "FiveM.exe", "Battle.net.exe", "Origin.exe", "EADesktop.exe",
+  "GalaxyClient.exe", "upc.exe", "LeagueClient.exe", "VALORANT.exe"];
+function paApplyGamingDefaults() {
+  for (const exe of GAMING_APPS) {
+    const found = PA_APPS.find(a => (a.exe || "").toLowerCase() === exe.toLowerCase());
+    const app = found || { name: exe.replace(/\.exe$/i, ""), exe: exe, path: "" };
+    const path = (app.path || "").toLowerCase(), ex = (app.exe || "").toLowerCase();
+    paRules = paRules.filter(r => {
+      const p = paSplit(r); if (!p) return true;
+      const v = p.val.trim().toLowerCase();
+      if (p.kind === "p" && path && v === path) return false;
+      if (p.kind === "n" && v === ex) return false;
+      return true;
+    });
+    const val = (app.path || app.exe || "").trim();
+    if (val) paRules.push(val + ":p:" + (app.path ? "p" : "n"));
+  }
+  paSave(); renderPa();
+  if (typeof S !== "undefined" && S.connected && typeof reconnectCurrent === "function") {
+    reconnectCurrent().catch(e => { try { status(t("failed") + " " + e); } catch (_) {} });
+  } else {
+    status(t("pa_gaming_applied").replace("{n}", GAMING_APPS.length));
+  }
+}
+const paGamingBtn = $("#paGaming");
+if (paGamingBtn) paGamingBtn.onclick = paApplyGamingDefaults;
 const paSearchEl = $("#paSearch");
 if (paSearchEl) paSearchEl.oninput = () => { paShown = 60; renderPa(); };
 $$(".pa-chips .chip").forEach(c => c.onclick = () => {
