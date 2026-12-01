@@ -101,4 +101,6 @@ Requires: Node.js 18+, Rust (MSVC), WebView2
 
 © Shabgard — All rights reserved. Personal use, viewing, and downloading are permitted; redistribution, modification, and commercial use require the owner's permission.
 
+Bundled third-party components (Xray-core, sing-box, Wintun, GeoIP data, Tauri) keep their own licenses — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and [`LICENSES/`](LICENSES).
+
 </div>
