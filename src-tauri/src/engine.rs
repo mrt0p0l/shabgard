@@ -1818,7 +1818,7 @@ fn asset_dir() -> PathBuf {
 }
 
 // ---------- کانفیگِ xray (سبکِ v2rayN: تک‌پورتِ mixed + dns + بلاکِ QUIC) ----------
-fn build_config(link: &str, port: u16, fragment: bool, bypass_iran: bool, metrics_port: u16, mux_on: bool) -> Option<Value> {
+fn build_config(link: &str, port: u16, fragment: bool, bypass_iran: bool, metrics_port: u16, mux_on: bool, apps: &[String]) -> Option<Value> {
     let mut ob = link_to_outbound(link)?;
     // ── Mux (اختیاری؛ پیش‌فرض خاموش) ──
     // اندازه‌گیریِ واقعی روی همین سرورها (۸MB دانلود از speed.cloudflare.com، دوبار هر حالت):
@@ -1871,6 +1871,10 @@ fn build_config(link: &str, port: u16, fragment: bool, bypass_iran: bool, metric
             }]
         });
     }
+    // برچسبِ خروجیِ اصلی — قاعده‌های per-app با همین tag تونل را هدف می‌گیرند
+    if ob.get("tag").and_then(|t| t.as_str()).map(|t| t.is_empty()).unwrap_or(true) {
+        ob["tag"] = json!("proxy");
+    }
     let mut outs = vec![ob];
     outs.push(json!({ "tag": "direct", "protocol": "freedom" }));
     outs.push(json!({ "tag": "block", "protocol": "blackhole" }));
@@ -1881,6 +1885,11 @@ fn build_config(link: &str, port: u16, fragment: bool, bypass_iran: bool, metric
         // بلاکِ QUIC (UDP 443) تا مرورگر برود روی TCP — کلیدِ بازشدنِ یوتوب/گوگل
         json!({ "type": "field", "network": "udp", "port": "443", "outboundTag": "block" }),
     ];
+    // ── per-app در حالتِ پراکسی ──
+    // بعد از شبکه‌ی محلی و قبل از geoip:ir/QUIC: قاعده‌ی «از تونل» باید قبل از
+    // بایپسِ ایران باشد، وگرنه سایت‌های ایرانی برای آن برنامه هم مستقیم می‌شوند.
+    let app_rules = app_rules_xray(apps);
+    if !app_rules.is_empty() { rules.splice(1..1, app_rules); }
     if bypass_iran {
         // IPهای ایران مستقیم بروند (سریع‌تر + سرور لو نرود)
         rules.push(json!({ "type": "field", "ip": ["geoip:ir"], "outboundTag": "direct" }));
@@ -2105,7 +2114,7 @@ fn is_singbox_only(link: &str) -> bool {
 }
 
 // کانفیگِ پراکسیِ محلیِ sing-box (mixed inbound، بدونِ TUN، بدونِ ادمین) — برای وصل/تستِ hy2/tuic
-fn build_singbox_proxy_config(link: &str, port: u16, mport: u16) -> Option<Value> {
+fn build_singbox_proxy_config(link: &str, port: u16, mport: u16, apps: &[String]) -> Option<Value> {
     let ob = singbox_outbound(link)?;
     let mut cfg = json!({
         "log": { "level": "info", "timestamp": true, "output": access_log_path().to_string_lossy() },
@@ -2131,6 +2140,14 @@ fn build_singbox_proxy_config(link: &str, port: u16, mport: u16) -> Option<Value
             ]
         }
     });
+    // ── per-app: قاعده‌ی پروسه پیش از بلاکِ QUIC و بعد از شبکه‌ی محلی ──
+    let app_rules = app_rules_singbox(apps, "proxy");
+    if !app_rules.is_empty() {
+        cfg["route"]["find_process"] = json!(true);
+        if let Some(rs) = cfg.pointer_mut("/route/rules").and_then(|r| r.as_array_mut()) {
+            for (i, r) in app_rules.into_iter().enumerate() { rs.insert(3 + i, r); }
+        }
+    }
     // آمارِ مصرف برای hy2/tuic/wg: sing-box معادلِ /debug/varsِ xray را ندارد،
     // ولی clash_api عددِ up/down را روی /traffic می‌دهد (usage() تجمعی‌اش می‌کند).
     // قبلاً این کانفیگ‌ها هیچ آماره‌ای نداشتند و «مصرف/سرعت» همیشه 0.0 می‌ماند.
@@ -2188,6 +2205,57 @@ fn app_rule_entries(specs: &[String]) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
         }
     }
     (px, dr, bl)
+}
+
+// ── per-app در حالتِ پراکسیِ سیستم (xray یا sing-box با اینباندِ mixed) ──
+// TUN قاعده‌ی process_path_regex دارد، ولی هسته‌های حالتِ پراکسی فقط نامِ پروسه را
+// می‌شناسند (xray: فیلدِ process، بدونِ .exe؛ sing-box: process_name). پس از مسیرِ
+// کامل، نامِ فایل را درمی‌آوریم و هم نام و هم مسیرِ اسلش‌خورده را می‌دهیم تا اگر
+// نسخه‌ی هسته مسیر را نفهمد، با نام هم بگیرد.
+fn app_rule_names(specs: &[String]) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let (mut px, mut dr, mut bl): (Vec<String>, Vec<String>, Vec<String>) = (vec![], vec![], vec![]);
+    for s in specs {
+        let Some((val, mode, kind)) = parse_app_rule(s) else { continue };
+        let val = val.trim();
+        if val.is_empty() { continue; }
+        let file = if kind == "p" { val.rsplit(['\\', '/']).next().unwrap_or(val) } else { val };
+        let full = file.trim().to_lowercase();
+        if full.is_empty() || full.len() > 120 { continue; }
+        let ok = |v: &str| !v.is_empty() && v.chars().all(|c|
+            c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ' ' | '!' | '(' | ')'));
+        if !ok(&full) { continue; }
+        let mut vals = vec![full.clone()];
+        if let Some(stem) = full.strip_suffix(".exe") {
+            if ok(stem) { vals.push(stem.to_string()); }
+        }
+        if kind == "p" {
+            let p = val.replace('\\', "/").to_lowercase();
+            if !p.contains('"') && !p.chars().any(|c| c.is_control()) { vals.push(p); }
+        }
+        let bucket = match mode.as_str() { "p" => &mut px, "d" => &mut dr, "b" => &mut bl, _ => continue };
+        for v in vals { if !bucket.iter().any(|x| x == &v) { bucket.push(v); } }
+    }
+    (px, dr, bl)
+}
+
+// قاعده‌های per-app برای xray (حالتِ پراکسیِ سیستم)
+fn app_rules_xray(specs: &[String]) -> Vec<Value> {
+    let (px, dr, bl) = app_rule_names(specs);
+    let mut out = vec![];
+    if !bl.is_empty() { out.push(json!({ "type": "field", "process": bl, "outboundTag": "block" })); }
+    if !px.is_empty() { out.push(json!({ "type": "field", "process": px, "outboundTag": "proxy" })); }
+    if !dr.is_empty() { out.push(json!({ "type": "field", "process": dr, "outboundTag": "direct" })); }
+    out
+}
+
+// قاعده‌های per-app برای sing-box (پراکسیِ hy2/tuic/wg) — با find_process فعال
+fn app_rules_singbox(specs: &[String], tunnel_tag: &str) -> Vec<Value> {
+    let (px, dr, bl) = app_rule_names(specs);
+    let mut out = vec![];
+    if !bl.is_empty() { out.push(json!({ "process_name": bl, "action": "reject" })); }
+    if !px.is_empty() { out.push(json!({ "process_name": px, "outbound": tunnel_tag })); }
+    if !dr.is_empty() { out.push(json!({ "process_name": dr, "outbound": "direct" })); }
+    out
 }
 
 // chain_port > 0 یعنی Fragment روشن است و ترافیک از یک xrayِ محلی رد می‌شود
@@ -2411,7 +2479,7 @@ fn drop_child(c: &mut Option<std::process::Child>) {
 // خروجی: (پروسه، فایلِ کانفیگ، پورت). هر خطایی → None (یعنی اتصال بدونِ Fragment).
 fn start_frag_chain(link: &str, mux_on: bool) -> Option<(std::process::Child, PathBuf, u16)> {
     let port = free_port();
-    let mut xcfg = build_config(link, port, true, false, 0, mux_on)?;
+    let mut xcfg = build_config(link, port, true, false, 0, mux_on, &[])?;
     // در TUN نباید QUIC را بلاک کنیم (برنامه‌ها فالبک ندارند) — قاعده را بر می‌داریم
     if let Some(rs) = xcfg.pointer_mut("/routing/rules").and_then(|r| r.as_array_mut()) {
         rs.retain(|r| !(r["network"] == "udp" && r["port"] == "443"));
@@ -2817,7 +2885,7 @@ fn restore_proxy_if_stale() {
 
 // ---------- اتصال / قطع ----------
 // carrier: برای wg:// روی نت‌هایی که UDP بسته است (تونل داخلِ تونل)
-pub fn connect_via(link: &str, fragment: bool, bypass_iran: bool, carrier: Option<String>, mux: bool) -> Result<(), String> {
+pub fn connect_via(link: &str, fragment: bool, bypass_iran: bool, carrier: Option<String>, mux: bool, apps: Vec<String>) -> Result<(), String> {
     disconnect();
     let my_gen = cur_gen();   // اگر کاربر کنسل بزند، این کهنه می‌شود و ما برمی‌گردیم
     // hy2/tuic (QUIC/UDP) را xray نمی‌فهمد → با sing-box به‌عنوانِ پراکسیِ محلی (بدونِ ادمین) بالا می‌آوریم
@@ -2836,11 +2904,11 @@ pub fn connect_via(link: &str, fragment: bool, bypass_iran: bool, carrier: Optio
     let _ = std::fs::remove_file(access_log_path());   // هر اتصال، فعالیتِ تازه
     let exe = if singbox_only { bin("sing-box.exe") } else { bin("xray.exe") };
     let cfg = if is_wg {
-        build_wg_config_via(link, port, carrier.as_deref())
+        build_wg_config_via(link, port, carrier.as_deref(), &apps)
     } else if singbox_only {
-        build_singbox_proxy_config(link, port, mport)
+        build_singbox_proxy_config(link, port, mport, &apps)
     } else {
-        build_config(link, port, fragment, bypass_iran, mport, mux_on)
+        build_config(link, port, fragment, bypass_iran, mport, mux_on, &apps)
     }.ok_or_else(|| { log("خطا: کانفیگ پشتیبانی نمی‌شود"); "این کانفیگ پشتیبانی نمی‌شود".to_string() })?;
     let tmp = std::env::temp_dir().join(format!("shabgard_{}.json", std::process::id()));
     std::fs::write(&tmp, serde_json::to_vec(&cfg).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -3219,7 +3287,7 @@ pub fn wg_name(link: &str) -> Option<String> {
 
 // carrier: اگر داده شود، ترافیکِ WireGuard از داخلِ همان سرور (TCP) رد می‌شود.
 // این تنها راهِ کارکردنِ WireGuard/WARP روی نت‌هایی است که UDP را بسته‌اند (سامانتل).
-fn wg_config_with_carrier(ep: Value, port: u16, carrier: Option<&str>) -> Option<Value> {
+fn wg_config_with_carrier(ep: Value, port: u16, carrier: Option<&str>, apps: &[String]) -> Option<Value> {
     let mut ep = ep;
     let mut outs = vec![json!({ "type": "direct", "tag": "direct" })];
     if let Some(link) = carrier {
@@ -3230,20 +3298,26 @@ fn wg_config_with_carrier(ep: Value, port: u16, carrier: Option<&str>) -> Option
         ep["detour"] = json!("carrier");
         outs.insert(0, ob);
     }
+    let mut route = json!({ "final": "wg", "default_domain_resolver": { "server": "l" } });
+    let app_rules = app_rules_singbox(apps, "wg");
+    if !app_rules.is_empty() {
+        route["find_process"] = json!(true);
+        route["rules"] = json!(app_rules);
+    }
     Some(json!({
         "log": { "level": "info", "timestamp": true, "output": access_log_path().to_string_lossy() },
         "dns": { "servers": [ { "tag": "l", "type": "local" } ], "final": "l" },
         "inbounds": [{ "type": "mixed", "tag": "in", "listen": "127.0.0.1", "listen_port": port }],
         "endpoints": [ ep ],
         "outbounds": outs,
-        "route": { "final": "wg", "default_domain_resolver": { "server": "l" } }
+        "route": route
     }))
 }
 
-fn build_wg_config_via(link: &str, port: u16, carrier: Option<&str>) -> Option<Value> {
+fn build_wg_config_via(link: &str, port: u16, carrier: Option<&str>, apps: &[String]) -> Option<Value> {
     let conf = String::from_utf8(b64_safe(link.trim().trim_start_matches("wg://").trim_start_matches("WG://"))?).ok()?;
     let ep = parse_wg_conf(&conf)?;
-    wg_config_with_carrier(ep, port, carrier)
+    wg_config_with_carrier(ep, port, carrier, apps)
 }
 
 // ==========================================================================
@@ -3396,7 +3470,7 @@ fn build_warp_config(port: u16, carrier: Option<&str>) -> Option<Value> {
             "reserved": reserved
         }]
     });
-    wg_config_with_carrier(ep, port, carrier)
+    wg_config_with_carrier(ep, port, carrier, &[])
 }
 
 // ==========================================================================

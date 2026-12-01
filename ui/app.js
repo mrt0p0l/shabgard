@@ -77,8 +77,8 @@ const I18N = {
     upd_title:"به‌روزرسانی", upd_latest:"شبگرد {v} — به‌روز است ✅",
     upd_available:"نسخهٔ جدید {v} موجود است", upd_install:"دانلود و نصب",
     upd_downloading:"در حال دانلود… (چند دقیقه)", upd_check_fail:"بررسیِ به‌روزرسانی ناموفق (اینترنت؟)",
-    pa_title:"کنترلِ برنامه‌ها (حالتِ TUN)",
-    pa_hint:"برای هر برنامه بگو از تونل برود، مستقیم، یا کلاً بلاک شود. فقط در حالتِ TUN/گیم اعمال می‌شود. نامِ پروسه را بنویس (مثلاً chrome.exe) و حالتش را انتخاب کن.",
+    pa_title:"کنترلِ برنامه‌ها",
+    pa_hint:"برای هر برنامه بگو از تونل برود، مستقیم، یا کلاً بلاک شود. هم در TUN/گیم و هم با پراکسیِ سیستم اعمال می‌شود (در پراکسی فقط برنامه‌هایی که از پراکسیِ ویندوز پیروی می‌کنند؛ برای پوششِ کامل TUN). نامِ پروسه را بنویس (مثلاً chrome.exe) و حالتش را انتخاب کن.",
     pa_proxy:"از تونل", pa_direct:"مستقیم", pa_block:"بلاک",
     pap_search:"جستجوی برنامه…", pap_scan:"اسکنِ سیستم", pap_all:"همه", pap_run:"در حال اجرا", pap_mine:"قاعده‌های من",
     pap_system:"سیستم", pap_tunnel_n:"{n} از تونل", pap_direct_n:"{n} مستقیم", pap_block_n:"{n} بلاک", pap_total:"{n} برنامه",
@@ -154,8 +154,8 @@ const I18N = {
     upd_title:"Updates", upd_latest:"Shabgard {v} — up to date ✅",
     upd_available:"New version {v} available", upd_install:"Download & install",
     upd_downloading:"Downloading… (a few minutes)", upd_check_fail:"Update check failed (offline?)",
-    pa_title:"Per-app control (TUN mode)",
-    pa_hint:"Choose whether each app goes through the tunnel, directly, or is blocked. Applies in TUN/Game mode. Type the process name (e.g. chrome.exe) and pick a mode.",
+    pa_title:"Per-app control",
+    pa_hint:"Choose whether each app goes through the tunnel, directly, or is blocked. Works in TUN/Game mode and with the system proxy (in proxy mode only apps that honour the Windows proxy; use TUN for full coverage). Type the process name (e.g. chrome.exe) and pick a mode.",
     pa_proxy:"via tunnel", pa_direct:"direct", pa_block:"block",
     pap_search:"Search apps…", pap_scan:"Scan system", pap_all:"All", pap_run:"Running", pap_mine:"My rules",
     pap_system:"System", pap_tunnel_n:"{n} via tunnel", pap_direct_n:"{n} direct", pap_block_n:"{n} blocked", pap_total:"{n} apps",
@@ -1037,16 +1037,17 @@ function selectServer(link) {
 // مستقیم connect صدا می‌زدند و کاربر را بی‌خبر از TUN می‌انداختند بیرون.
 async function doConnect(link) {
   const mode = connMode();
+  // قاعده‌های per-app در هر سه حالت فرستاده می‌شوند (TUN، گیم، پراکسیِ سیستم)
+  let apps = [];
+  try { apps = JSON.parse(localStorage.getItem("pa_rules") || "[]"); } catch (e) {}
   if (mode === "tun" || mode === "game") {
     status(t(mode === "game" ? "game_starting" : "tun_starting"));
-    let apps = [];
-    try { apps = JSON.parse(localStorage.getItem("pa_rules") || "[]"); } catch (e) {}
     await call("connect_tun", { link, game: mode === "game", bypass: bypassNow(),
       boost: mode === "game", gameExe: localStorage.getItem("game_exe") || "", apps,
       fragment: fragNow(), mux: muxNow() });
     status(t(mode === "game" ? "game_connected" : "tun_connected"));
   } else {
-    await call("connect", { link, fragment: fragNow(), bypass: bypassNow(), mux: muxNow() });
+    await call("connect", { link, fragment: fragNow(), bypass: bypassNow(), mux: muxNow(), apps });
     status(t("connected_lbl"));
   }
 }

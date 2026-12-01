@@ -23,8 +23,8 @@ async fn test_all(app: tauri::AppHandle, links: Vec<String>, ping_only: Option<b
 
 // همه‌ی کارهای شبکه‌ای ناهمگام‌اند تا رابط هرگز «Not Responding» نشود
 #[tauri::command]
-async fn connect(link: String, fragment: bool, bypass: Option<bool>, carrier: Option<String>, mux: Option<bool>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || engine::connect_via(&link, fragment, bypass.unwrap_or(false), carrier, mux.unwrap_or(false)))
+async fn connect(link: String, fragment: bool, bypass: Option<bool>, carrier: Option<String>, mux: Option<bool>, apps: Option<Vec<String>>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || engine::connect_via(&link, fragment, bypass.unwrap_or(false), carrier, mux.unwrap_or(false), apps.unwrap_or_default()))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -589,7 +589,7 @@ fn main() {
                         engine::log("اتصال به بهترین از سینی…");
                         std::thread::spawn(|| {
                             if let Some(link) = engine::best_cached_link() {
-                                let _ = engine::connect_via(&link, false, true, None, false);
+                                let _ = engine::connect_via(&link, false, true, None, false, vec![]);
                             } else { engine::log("سروری برای اتصال نیست — یکبار از داخل برنامه «تست همه» بزن"); }
                         });
                     }
