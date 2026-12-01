@@ -1355,6 +1355,30 @@ const PA_LABEL = { s: "pap_system", p: "pa_proxy", d: "pa_direct", b: "pa_block"
 
 function paSave() { try { localStorage.setItem("pa_rules", JSON.stringify(paRules)); } catch (e) {} }
 
+// قاعده‌های قدیمی (با حروفِ کوچک) را با فهرستِ تازهٔ اسکن تصحیح می‌کند، چون
+// xray/sing-box به بزرگیِ نامِ پروسه حساس‌اند (Discord.exe ≠ discord.exe).
+function paFixCases() {
+  if (!PA_APPS.length) return;
+  const byExe = new Map(), byPath = new Map();
+  PA_APPS.forEach(a => {
+    if (a.exe) byExe.set(String(a.exe).toLowerCase(), a);
+    if (a.path) byPath.set(String(a.path).toLowerCase(), a);
+  });
+  let changed = false;
+  paRules = paRules.map(r => {
+    const p = paSplit(r); if (!p) return r;
+    const v = p.val.trim();
+    const lv = v.toLowerCase();
+    let app = null;
+    if (p.kind === "p") app = byPath.get(lv); else app = byExe.get(lv);
+    if (!app) return r;
+    const newVal = (p.kind === "p" ? (app.path || app.exe) : (app.exe || app.path || v)).trim();
+    if (newVal && newVal !== v) { changed = true; return newVal + ":" + p.mode + ":" + p.kind; }
+    return r;
+  });
+  if (changed) paSave();
+}
+
 function paSplit(rule) {
   const i = rule.lastIndexOf(":");
   if (i < 0) return null;
@@ -1472,6 +1496,7 @@ async function paLoad(force) {
   try {
     const apps = await call("list_apps", { force: !!force });
     PA_APPS = Array.isArray(apps) ? apps : [];
+    paFixCases();
     paLoaded = true;
     status(t("pap_found").replace("{n}", PA_APPS.length));
   } catch (e) {
@@ -1503,12 +1528,18 @@ if (paAddBtn) paAddBtn.onclick = () => {
   const mode = $("#paMode").value;
   if (!raw) return;
   if (raw.includes("\\")) {                       // مسیرِ کامل → قاعدهٔ مسیری
-    const exe = raw.split("\\").pop();
-    paSet({ name: exe.replace(/\.exe$/i, ""), exe: exe.toLowerCase(), path: raw }, mode);
+    let path = raw;
+    // حلِ بزرگیِ حروف از فهرستِ اسکن (اگر موجود باشد)
+    const hit = PA_APPS.find(a => (a.path || "").toLowerCase() === path.toLowerCase());
+    if (hit && hit.path) path = hit.path;
+    const exe = path.split("\\").pop();
+    paSet({ name: exe.replace(/\.exe$/i, ""), exe: exe, path: path }, mode);
   } else {                                        // فقط نام → قاعدهٔ نامی
-    const name = raw.toLowerCase().endsWith(".exe") ? raw.toLowerCase() : raw.toLowerCase() + ".exe";
-    if (!/^[a-z0-9._-]+\.exe$/.test(name)) { status(t("pap_bad")); return; }
-    paSet({ name: name.replace(/\.exe$/, ""), exe: name, path: "" }, mode);
+    let name = raw.toLowerCase().endsWith(".exe") ? raw : raw + ".exe";
+    const hit = PA_APPS.find(a => (a.exe || "").toLowerCase() === name.toLowerCase());
+    if (hit && hit.exe) name = hit.exe;
+    if (!/^[A-Za-z0-9._()\- ]+\.exe$/.test(name)) { status(t("pap_bad")); return; }
+    paSet({ name: name.replace(/\.exe$/i, ""), exe: name, path: "" }, mode);
   }
   if (el) el.value = "";
 };

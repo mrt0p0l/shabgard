@@ -2193,9 +2193,14 @@ fn app_rule_entries(specs: &[String]) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
             // مسیرِ کامل → regex با case-insensitive (UWPها مسیرشان WindowsApps است)
             json!({ "process_path_regex": [format!("(?i){}", re_escape(val))] })
         } else {
-            let name = val.to_lowercase();
+            let name = val.to_string();
             if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-') { continue; }
-            json!({ "process_name": [name] })
+            let mut names = vec![name.clone()];
+            let low = name.to_lowercase();
+            if low != name && low.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-') {
+                names.push(low);
+            }
+            json!({ "process_name": names })
         };
         match mode {
             "p" => px.push(rule),
@@ -2219,18 +2224,30 @@ fn app_rule_names(specs: &[String]) -> (Vec<String>, Vec<String>, Vec<String>) {
         let val = val.trim();
         if val.is_empty() { continue; }
         let file = if kind == "p" { val.rsplit(['\\', '/']).next().unwrap_or(val) } else { val };
-        let full = file.trim().to_lowercase();
+        let full = file.trim().to_string();
         if full.is_empty() || full.len() > 120 { continue; }
         let ok = |v: &str| !v.is_empty() && v.chars().all(|c|
             c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ' ' | '!' | '(' | ')'));
         if !ok(&full) { continue; }
         let mut vals = vec![full.clone()];
-        if let Some(stem) = full.strip_suffix(".exe") {
-            if ok(stem) { vals.push(stem.to_string()); }
+        // حروفِ کوچک (برای هسته‌های حساس به بزرگی)
+        let low = full.to_lowercase();
+        if low != full && ok(&low) && !vals.iter().any(|x| x == &low) { vals.push(low); }
+        // نام بدونِ .exe (xray در حالتِ نام، .exe را نادیده می‌گیرد)
+        let full_low = full.to_lowercase();
+        if full_low.ends_with(".exe") {
+            let stem = &full[..full.len() - 4];
+            if ok(stem) && !vals.iter().any(|x| x == stem) { vals.push(stem.to_string()); }
+            let stem_low = stem.to_lowercase();
+            if stem_low != stem && ok(&stem_low) && !vals.iter().any(|x| x == &stem_low) { vals.push(stem_low); }
         }
         if kind == "p" {
-            let p = val.replace('\\', "/").to_lowercase();
-            if !p.contains('"') && !p.chars().any(|c| c.is_control()) { vals.push(p); }
+            let p = val.replace('\\', "/");
+            if !p.contains('"') && !p.chars().any(|c| c.is_control()) {
+                if !vals.iter().any(|x| x == &p) { vals.push(p.clone()); }
+                let pl = p.to_lowercase();
+                if pl != p && !vals.iter().any(|x| x == &pl) { vals.push(pl); }
+            }
         }
         let bucket = match mode.as_str() { "p" => &mut px, "d" => &mut dr, "b" => &mut bl, _ => continue };
         for v in vals { if !bucket.iter().any(|x| x == &v) { bucket.push(v); } }
@@ -2300,9 +2317,13 @@ fn build_tun_config_apps(link: &str, game: bool, bypass_iran: bool, apps: &[Stri
         for s in apps {
             let Some((v, m, k)) = parse_app_rule(s) else { continue };
             if m != "d" { continue; }
-            let v = v.trim().to_lowercase();
+            let v = v.trim().to_string();
             if v.is_empty() { continue; }
-            if k == "p" { paths.push(format!("(?i){}", re_escape(&v))); } else { names.push(v); }
+            if k == "p" { paths.push(format!("(?i){}", re_escape(&v))); } else {
+                names.push(v.clone());
+                let low = v.to_lowercase();
+                if low != v { names.push(low); }
+            }
         }
         if !names.is_empty() {
             rules.push(json!({ "process_name": names, "protocol": "dns", "action": "hijack-dns" }));

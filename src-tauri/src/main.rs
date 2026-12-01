@@ -401,7 +401,7 @@ fn scan_installed_apps() -> Vec<InstalledApp> {
     }
     for full in paths {
         let key = full.to_lowercase();
-        let exe = key.rsplit('\\').next().unwrap_or("").to_string();
+        let exe = full.rsplit('\\').next().unwrap_or("").to_string();
         if exe.is_empty() { continue; }
         map.entry(key).or_insert_with(|| InstalledApp {
             name: pretty_name(&exe), exe, path: full, running: false,
@@ -439,7 +439,7 @@ fn scan_installed_apps() -> Vec<InstalledApp> {
                     .or_else(|| loc.as_deref().and_then(pick_exe_in));
                 let Some(path) = path else { continue };
                 let key = path.to_lowercase();
-                let exe = key.rsplit('\\').next().unwrap_or("").to_string();
+                let exe = path.rsplit('\\').next().unwrap_or("").to_string();
                 let store = key.contains("\\windowsapps\\");
                 let entry = map.entry(key).or_insert_with(|| InstalledApp {
                     name: name.clone(), exe, path: path.clone(), running: false,
@@ -459,7 +459,7 @@ fn scan_installed_apps() -> Vec<InstalledApp> {
         // سرویس/هلپرهای خودِ ویندوز و خودمان را نشان نده
         if key.contains("\\windows\\system32\\") || key.contains("\\windows\\systemapps\\")
             || key.contains("\\windows defender\\") || key.contains("\\shabgard.exe") { continue; }
-        let exe = key.rsplit('\\').next().unwrap_or("").to_string();
+        let exe = full.rsplit('\\').next().unwrap_or("").to_string();
         if exe.is_empty() || !exe.ends_with(".exe") { continue; }
         let entry = map.entry(key.clone()).or_insert_with(|| InstalledApp {
             name: pretty_name(&exe), exe, path: full.clone(), running: true,
