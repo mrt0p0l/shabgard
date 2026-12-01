@@ -1346,7 +1346,7 @@ try {
 } catch (e) { paRules = []; }
 
 let PA_APPS = [];        // فهرستِ کاملِ exeهای سیستم (از Rust)
-let paFilter = "all";    // all | run | mine
+let paFilter = "run";    // all | run | mine (پیش‌فرض: فقط در حالِ اجرا)
 let paShown = 60;
 let paLoading = false, paLoaded = false;
 
@@ -1414,6 +1414,11 @@ function paSet(app, mode) {
     if (val) paRules.push(val + ":" + mode + ":" + (app.path ? "p" : "n"));
   }
   paSave(); renderPa();
+  // تغییرِ قاعده وسطِ اتصال → بلافاصله دوباره وصل شو تا کانفیگِ در حالِ اجرا هم به‌روز شود
+  // (وگرنه قاعدهٔ قبلی — مثلاً بلاک — همچنان فعال می‌ماند و برنامه باز نمی‌شود).
+  if (typeof S !== "undefined" && S.connected && typeof reconnectCurrent === "function") {
+    reconnectCurrent().catch(e => { try { status(t("failed") + " " + e); } catch (_) {} });
+  }
 }
 
 // فهرستِ نمایش = همهٔ exeهای سیستم + قاعده‌هایی که برنامه‌شان در فهرست نیست
