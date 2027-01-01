@@ -27,7 +27,7 @@ function Get-VerifiedArchive {
         try {
             Write-Host "[runtime] Downloading $Name from $source ..."
             Invoke-WebRequest -Uri $source -OutFile $Path -UseBasicParsing -TimeoutSec 420 -Headers @{
-                'User-Agent' = 'Mozilla/5.0 ShabgardBuild/1.44.2'
+                'User-Agent' = 'Mozilla/5.0 ShabgardBuild/1.44.3'
             }
             if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
                 throw 'Download did not create an archive.'

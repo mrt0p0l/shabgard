@@ -51,6 +51,17 @@ fn cancel_core_install() {
     engine::cancel_core_install();
 }
 
+// ذخیره و خواندنِ کانفیگِ رله در پوشهٔ دادهٔ اپ (تا با بستن/آپدیت پاک نشود)
+#[tauri::command]
+fn save_relay_settings(cfg: String) -> Result<(), String> {
+    engine::save_relay_settings(&cfg)
+}
+
+#[tauri::command]
+fn load_relay_settings() -> Option<String> {
+    engine::load_relay_settings()
+}
+
 // رله‌ی بلک‌اوت — تونل از مسیرِ گوگل + کلادفلرِ خودِ کاربر
 #[tauri::command]
 async fn connect_relay(auth_key: String, script_ids: Vec<String>) -> Result<(), String> {
@@ -752,7 +763,7 @@ fn main() {
         })
                     .invoke_handler(tauri::generate_handler![
                 opts_state,
-                            list_servers, cores_status, install_cores, cancel_core_install, test_all, take_failover, connect, connect_tun, connect_relay, cancel_connect, cancel_test, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_vpeen, vpeen_locations, vpeen_ping, connect_gool, warp_scan, route_advice, uwp_exempt, uwp_exempt_restore, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, repair_network, list_apps, check_update, update_notes, install_update, get_app_version, detect_net, exit_info, analyze_net
+                            list_servers, cores_status, install_cores, cancel_core_install, test_all, take_failover, connect, connect_tun, save_relay_settings, load_relay_settings, connect_relay, cancel_connect, cancel_test, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_vpeen, vpeen_locations, vpeen_ping, connect_gool, warp_scan, route_advice, uwp_exempt, uwp_exempt_restore, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, repair_network, list_apps, check_update, update_notes, install_update, get_app_version, detect_net, exit_info, analyze_net
         ])
         .run(tauri::generate_context!())
         .expect("error running shabgard");

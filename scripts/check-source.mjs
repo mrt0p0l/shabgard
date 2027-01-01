@@ -79,13 +79,23 @@ for (const name of ['XRAY_ZIP_SHA256', 'SINGBOX_ZIP_SHA256', 'WINTUN_ZIP_SHA256'
 console.log('OK  pinned SHA-256 declarations');
 
 // Relay credentials must not be written to persistent localStorage. The UI
-// keeps them only for the current WebView session and removes legacy copies.
+// keeps a session copy in sessionStorage, saves a durable copy in the app data
+// folder through the Rust commands, and removes legacy localStorage copies.
 const uiApp = fs.readFileSync(path.join(root, 'ui', 'app.js'), 'utf8');
 if (uiApp.includes('localStorage.setItem("relayCfg"')) {
   failures.push('ui/app.js: relay auth key must not be persisted in localStorage');
 }
 if (!uiApp.includes('sessionStorage.setItem("relayCfg"') || !uiApp.includes('localStorage.removeItem("relayCfg")')) {
-  failures.push('ui/app.js: relay session-only storage / legacy-secret cleanup is missing');
+  failures.push('ui/app.js: relay session storage / legacy copy cleanup is missing');
+}
+if (!uiApp.includes('save_relay_settings') || !uiApp.includes('load_relay_settings')) {
+  failures.push('ui/app.js: durable relay settings save/load calls are missing');
+}
+if (!engine.includes('relay-saved.json')) {
+  failures.push('engine.rs: durable relay settings file is missing');
+}
+if (!mainSource.includes('save_relay_settings') || !mainSource.includes('load_relay_settings')) {
+  failures.push('main.rs: relay settings commands are not registered');
 }
 console.log('OK  relay credential persistence policy');
 

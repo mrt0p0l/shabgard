@@ -4,7 +4,7 @@ chcp 65001 >nul
 cd /d "%~dp0"
 
 echo ============================================================
-echo  SHABGARD 1.44.2 - Windows x64 build
+echo  SHABGARD 1.44.3 - Windows x64 build
 echo ============================================================
 echo.
 

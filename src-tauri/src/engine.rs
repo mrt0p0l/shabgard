@@ -4201,6 +4201,37 @@ fn wait_for_relay_listener(port: u16, child: &mut Child, timeout: Duration) -> b
     wait_for_owned_listener(port, child, timeout)
 }
 
+// ── تنظیماتِ ذخیره‌شدهٔ رله ──
+// قبلاً فقط در sessionStorage نگه داشته می‌شد و با بستنِ برنامه یا آپدیت پاک می‌شد.
+// حالا در پوشهٔ دادهٔ خودِ اپ می‌ماند تا کاربر مجبور نباشد کلید و Script IDها را دوباره بسازد.
+pub fn save_relay_settings(raw: &str) -> Result<(), String> {
+    let v: Value = serde_json::from_str(raw).map_err(|e| format!("کانفیگِ رله معتبر نیست: {e}"))?;
+    let key = v["auth_key"].as_str().unwrap_or("").trim().to_string();
+    let worker = v["worker"].as_str().unwrap_or("").trim().to_lowercase();
+    let ids: Vec<String> = v["script_ids"].as_array()
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+        .unwrap_or_default();
+    if key.len() < 24 { return Err("کلید رله کوتاه است".into()); }
+    if worker.is_empty() || !worker.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+        return Err("آدرس Worker معتبر نیست".into());
+    }
+    let ids: Vec<String> = ids.into_iter().filter(|s| {
+        let t = s.trim(); !t.is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    }).collect();
+    if ids.is_empty() { return Err("Script ID معتبر نیست".into()); }
+    let out = json!({ "auth_key": key, "worker": worker, "script_ids": ids });
+    let p = app_data_dir().join("relay-saved.json");
+    std::fs::write(&p, serde_json::to_vec(&out).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("ذخیرهٔ رله نشد: {e}"))
+}
+
+pub fn load_relay_settings() -> Option<String> {
+    let p = app_data_dir().join("relay-saved.json");
+    let t = std::fs::read_to_string(&p).ok()?;
+    serde_json::from_str::<Value>(&t).ok()?;
+    Some(t)
+}
+
 // auth_key و script_idها از ویزاردِ بلک‌اوت می‌آیند (آدرسِ Worker داخلِ خودِ Code.gs است)
 pub fn connect_relay(auth_key: &str, script_ids: Vec<String>) -> Result<(), String> {
     let request_gen = cur_gen();

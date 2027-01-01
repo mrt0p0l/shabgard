@@ -1,4 +1,11 @@
 
+## 1.44.3 — Relay settings survive restart and update
+
+- Save the emergency-relay settings (auth key, Worker host, Script IDs) in the app data folder through new `save_relay_settings` / `load_relay_settings` commands. They are loaded again on every start instead of living only in `sessionStorage`.
+- Migrate any old `localStorage` relay copy into the durable file before removing it.
+- Uninstall/update no longer deletes the whole `%LOCALAPPDATA%\Shabgard` folder; only the bundled `binaries` subfolder is removed, so saved relay settings, previous proxy, test results and VPeeN/WARP state survive updates.
+- Update the static source check for the new relay persistence policy.
+
 ## 1.44.2 — Core log and test diagnostics
 
 - Fix the "cause from core log" line after a test with no working server: only real core errors (`[Error]`, `ERROR`, `FATAL`, `failed to`) are shown, not warnings or normal `accepted …` lines.

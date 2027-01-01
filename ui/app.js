@@ -2302,15 +2302,21 @@ function parseScriptIds(v) {
   });
   return out;
 }
-$("#wzSave").onclick = () => {
+$("#wzSave").onclick = async () => {
   const key = $("#wzKey").value.trim(), wk = normWorker($("#wzWorker").value), sids = parseScriptIds($("#wzScript").value);
   if (!key || !sids.length) { status(t("need_key_sid")); return; }
   if (!wk) { status(LANG === 'fa' ? "آدرس Worker معتبر نیست؛ فقط hostname معتبر HTTPS وارد کن" : "Invalid Worker host; enter a valid HTTPS hostname"); return; }
   if (key.length < 24) { status(LANG === 'fa' ? "کلید رله کوتاه است؛ یک کلید تصادفی حداقل ۲۴ کاراکتری بساز" : "Relay key is too short; use a random key with at least 24 characters"); return; }
   const cfg = { auth_key:key, worker:wk, script_ids:sids };
-  // Keep the shared relay key only for this WebView session. Persisting it in
-  // localStorage would leave a reusable credential in the profile on disk.
+  // Keep the current session copy in sessionStorage and save a durable copy in
+  // the app data folder (through Rust), not in persistent localStorage.
   sessionStorage.setItem("relayCfg", JSON.stringify(cfg));
+  try {
+    await call("save_relay_settings", { cfg: JSON.stringify(cfg) });
+  } catch (e) {
+    status(t("failed") + " " + e);
+    return;
+  }
   relayReady(cfg);
   status(t("relay_saved"));
 };
@@ -2359,31 +2365,51 @@ $("#relayConnect").onclick = async () => {
   S.busy = false; b.disabled = false;
   paintRelay(); updateConnect(); renderHero();
 };
-try {
-  let s = sessionStorage.getItem("relayCfg");
-  // One-time migration: retain non-secret wizard fields, but deliberately
-  // discard any old auth key that earlier versions persisted in localStorage.
-  const legacy = localStorage.getItem("relayCfg");
-  if (!s && legacy) {
+function fillRelayFields(c) {
+  $("#wzKey").value = c.auth_key || "";
+  $("#wzWorker").value = c.worker || "";
+  $("#wzScript").value = (c.script_ids || []).join("\n");
+}
+
+async function loadRelayCfg() {
+  let cfg = null;
+  try { const s = sessionStorage.getItem("relayCfg"); if (s) cfg = JSON.parse(s); } catch (_) {}
+  // One-time migration: move any old localStorage copy into the durable app-data
+  // store, then remove the persistent localStorage copy.
+  try {
+    const legacy = localStorage.getItem("relayCfg");
+    if (legacy) {
+      try {
+        const old = JSON.parse(legacy);
+        const migrated = { auth_key: old.auth_key || "", worker: old.worker || "", script_ids: old.script_ids || [] };
+        if (!cfg && migrated.worker && migrated.script_ids.length) {
+          cfg = migrated;
+          sessionStorage.setItem("relayCfg", JSON.stringify(migrated));
+        }
+        if (migrated.auth_key && migrated.worker && migrated.script_ids.length) {
+          await call("save_relay_settings", { cfg: JSON.stringify(migrated) });
+        }
+      } catch (_) {}
+      localStorage.removeItem("relayCfg");
+    }
+  } catch (_) {}
+  if (!cfg) {
     try {
-      const old = JSON.parse(legacy);
-      sessionStorage.setItem("relayCfg", JSON.stringify({ worker: old.worker || "", script_ids: old.script_ids || [] }));
-    } catch (_) { /* malformed legacy data is discarded below */ }
-    finally { localStorage.removeItem("relayCfg"); }
-    s = sessionStorage.getItem("relayCfg");
-  } else if (legacy) {
-    // Even when a current-session value exists, remove the old persistent copy.
-    localStorage.removeItem("relayCfg");
+      const saved = await call("load_relay_settings");
+      if (saved) {
+        const c = typeof saved === "string" ? JSON.parse(saved) : saved;
+        if (c && c.worker && c.script_ids && c.script_ids.length) cfg = c;
+      }
+    } catch (_) {}
   }
-  if (s) {
-    const c = JSON.parse(s);
-    $("#wzKey").value = c.auth_key || "";
-    $("#wzWorker").value = c.worker || "";
-    $("#wzScript").value = (c.script_ids || []).join("\n");
-    if (c.auth_key) relayReady(c); // migrated configs require the user to re-enter the secret
+  if (cfg) {
+    fillRelayFields(cfg);
+    if (cfg.auth_key && cfg.script_ids && cfg.script_ids.length) relayReady(cfg);
   }
-} catch(e){}
+  regenRelay();
+}
 loadRelayTemplates();
+loadRelayCfg();
 
 // ---------- تبِ VPeeN (شبکهٔ رایگانِ VeePN) ----------
 const vpMode = () => localStorage.getItem("vp_mode") || "proxy";

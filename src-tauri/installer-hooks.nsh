@@ -35,5 +35,8 @@
   FileClose $0
   nsExec::Exec 'powershell -NoProfile -ExecutionPolicy Bypass -File "$TEMP\shabgard_uninstall_proxy.ps1"'
   Delete "$TEMP\shabgard_uninstall_proxy.ps1"
-  RMDir /r "$LOCALAPPDATA\Shabgard"
+  ; فقط هسته‌های همراه (binaries) پاک می‌شوند. داده‌های کاربر (رلهٔ ذخیره‌شده،
+  ; پراکسیِ قبلی، نتایجِ تست، وضعیتِ VPeeN/WARP) باید بمانند — قبلاً کلِ پوشه
+  ; پاک می‌شد و هر آپدیت همهٔ ذخیره‌ها را از بین می‌برد.
+  RMDir /r "$LOCALAPPDATA\Shabgard\binaries"
 !macroend
