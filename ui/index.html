@@ -106,8 +106,14 @@
           <button class="btn" id="openLog"><svg class="ic"><use href="#ic-terminal"/></svg><span data-i18n="set_openlog">نمایشِ لاگ</span></button>
         </div>
         <div class="set-sec">
+          <div class="set-h"><svg class="ic"><use href="#ic-refresh"/></svg><span data-i18n="fix_title">عیب‌یابی</span></div>
+          <div class="set-note" data-i18n="fix_note">اگر بعد از شبگرد اینترنت قطع شد، «تعمیر اینترنت» تونل را می‌بندد، پراکسیِ قبلی را برمی‌گرداند و کش DNS را خالی می‌کند. ریستِ کامل ممکن است IP ثابت یا تنظیمات شبکهٔ دستی را تغییر دهد.</div>
+          <button class="btn" id="btnFix" data-i18n="fix_btn">تعمیرِ اینترنت</button>
+          <button class="btn" id="btnFixDeep" data-i18n="fix_deep">ریستِ کاملِ شبکه</button>
+        </div>
+        <div class="set-sec">
           <div class="set-h"><svg class="ic"><use href="#ic-shield"/></svg><span data-i18n="priv_title">حریم خصوصی</span></div>
-          <div class="set-note" data-i18n="priv_note">شبگرد هیچ اطلاعاتی برای هیچ سروری نمی‌فرستد — بدون حساب، بدون ثبت‌نام، بدون آنالیتیکس. تنها رَدهای روی همین کامپیوتر: سابقهٔ فعالیت (کدام سایت‌ها باز شده) و فایل‌های موقت. با یک کلیک همه پاک می‌شوند.</div>
+          <div class="set-note" data-i18n="priv_note">شبگرد حساب و آنالیتیکس ندارد، اما برای فهرست کانفیگ، تست سرعت و بررسی IP/کشور به سرویس‌های بیرونی درخواست می‌فرستد. لاگ فعالیت و فایل‌های موقت پاک می‌شوند؛ فایل rollback ضروریِ Game Boost تا بازیابی نگه داشته می‌شود.</div>
           <button class="btn" id="btnWipe"><svg class="ic"><use href="#ic-x"/></svg><span data-i18n="priv_wipe">پاک‌کردنِ داده‌های من</span></button>
         </div>
         <div class="set-sec">

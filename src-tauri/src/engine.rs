@@ -612,11 +612,7 @@ fn stream_settings(net: &str, sec: &str, p: &HashMap<String, String>, host: &str
         // نمی‌خواهند → یک RTT کامل کمتر به ازای هر اتصالِ تازه (روی سرورِ دور
         // ۱۵۰–۲۵۰ms). دقیقاً همان چیزی که «باز شدنِ صفحه» را کند می‌کند.
         tls["enableSessionResumption"] = json!(true);
-        // ⚠️ xray v26 فیلد allowInsecure را کامل رد می‌کند (خطای «has been removed») و
-        // معادلش (pinnedPeerCertSha256) به هشِ گواهی نیاز دارد که در لینک نیست. پس این
-        // فیلد به کانفیگِ xray تزریق نمی‌شود؛ کانفیگ‌هایی که insecure می‌خواهند با
-        // sing-box می‌روند (needs_singbox) که هنوز tls.insecure را دارد.
-        let _ = (g(p, "allowInsecure"), g(p, "insecure"));
+        // allowInsecure/insecure از لینک پذیرفته نمی‌شود؛ اعتبارسنجیِ گواهی اجباری است.
         ss["tlsSettings"] = tls;
     } else if sec == "reality" {
         ss["security"] = json!("reality");
@@ -1575,7 +1571,7 @@ fn build_multi_inbound_config(entries: &[(String, u16)]) -> Option<Value> {
     Some(json!({
         "log": { "loglevel": "error" },
         // DoH اول (روی نتِ مسموم مثلِ همراه‌اول DNSِ محلی جوابِ جعلی می‌دهد)، بعد resolverِ سیستم
-        "dns": { "servers": ["https://1.1.1.1/dns-query", "localhost"], "queryStrategy": "UseIPv4" },
+        "dns": { "servers": ["https+local://1.1.1.1/dns-query", "localhost"], "queryStrategy": "UseIPv4" },
         "inbounds": inbounds,
         "outbounds": outs,
         "routing": { "domainStrategy": "AsIs", "rules": rules }
@@ -1612,11 +1608,16 @@ fn build_multi_singbox_config(entries: &[(String, u16)]) -> Option<Value> {
     if inbounds.is_empty() { return None; }
     Some(json!({
         "log": { "level": "error" },
-        "dns": { "servers": [ { "tag": "l", "type": "local" } ], "final": "l" },
+        "dns": { "servers": [
+            { "tag": "bootstrap-dns", "type": "https", "server": "1.1.1.1",
+              "server_port": 443, "path": "/dns-query",
+              "tls": { "enabled": true, "server_name": "cloudflare-dns.com" }, "detour": "direct" },
+            { "tag": "l", "type": "local" }
+        ], "final": "l" },
         "inbounds": inbounds,
         "endpoints": endpoints,
         "outbounds": outbounds,
-        "route": { "final": "direct", "default_domain_resolver": { "server": "l" }, "rules": rules }
+        "route": { "final": "direct", "default_domain_resolver": { "server": "bootstrap-dns" }, "rules": rules }
     }))
 }
 
@@ -2032,15 +2033,11 @@ fn test_batch_inner<F: Fn(usize, i32, i32) + Send + Sync + 'static>(links: &[Str
     struct Job { gi: usize, port: u16 }
     let mut procs = ProcSet(vec![]);
     let mut jobs: Vec<Job> = vec![];
-    // کانفیگ‌های TCP با گواهیِ insecure را xray v26 اصلاً نمی‌پذیرد → با sing-box تست شوند
+    // TCP با Xray و پروتکل‌های UDP/خاص با sing-box تست می‌شوند؛ پرچم insecure نادیده گرفته می‌شود.
     let mut xr_idx: Vec<usize> = vec![];
     let mut sb_idx: Vec<usize> = udp_idx.clone();
     for &i in tcp_idx.iter() {
         if needs_singbox(&links[i]) { sb_idx.push(i); } else { xr_idx.push(i); }
-    }
-    if !sb_idx.is_empty() && sb_idx.len() > udp_idx.len() {
-        log(format!("{} کانفیگِ insecure با sing-box تست می‌شوند (xray v26 آن‌ها را رد می‌کند)",
-            sb_idx.len() - udp_idx.len()));
     }
     for core in [Core::Xray, Core::SingBox] {
         let (name, idxs): (&str, &Vec<usize>) = match core {
@@ -2268,7 +2265,7 @@ fn build_config(link: &str, port: u16, fragment: bool, bypass_iran: bool, metric
     // SYNِ همراهِ داده دور ریخته می‌شد و تلاشِ موازیِ IPv6 روی نتِ بدونِ IPv6 وقت می‌گرفت.
     // نتیجه‌اش همان چیزی بود که کاربر می‌دید: «وصل شدم ولی هیچ صفحه‌ای باز نمی‌شود».
     let sock = json!({
-        "tcpNoDelay": true, "tcpKeepAliveIdle": 60
+        "tcpNoDelay": true, "tcpKeepAliveIdle": 60, "domainStrategy": "UseIPv4"
     });
     ob["streamSettings"]["sockopt"] = sock;
     if fragment {
@@ -2352,7 +2349,7 @@ fn build_config(link: &str, port: u16, fragment: bool, bypass_iran: bool, metric
         // DoH روی 1.1.1.1 اول است چون DNSِ محلیِ همراه‌اول مسموم است و دامنهٔ سرورها
         // (workers.dev و…) را به IPِ جعلی می‌برد؛ اگر DoH جواب نداد resolverِ سیستم پشتیبان است.
         // queryStrategy: فقط A بپرس (نه AAAA) — هر lookup یک رفت‌وبرگشت کمتر می‌شود
-        "dns": { "servers": ["https://1.1.1.1/dns-query", "localhost"],
+        "dns": { "servers": ["https+local://1.1.1.1/dns-query", "localhost"],
                  "queryStrategy": "UseIPv4" },
         "inbounds": inbounds,
         "outbounds": outs,
@@ -2383,7 +2380,8 @@ fn sb_tls(sec: &str, p: &HashMap<String, String>, sni_default: &str) -> Option<V
     if !g(p, "alpn").is_empty() && sec != "reality" {
         tls["alpn"] = json!(g(p, "alpn").split(',').collect::<Vec<_>>());
     }
-    if g(p, "allowInsecure") == "1" || g(p, "insecure") == "1" { tls["insecure"] = json!(true); }
+    // لینکِ سرور نباید بتواند اعتبارسنجیِ TLS را بی‌صدا خاموش کند.
+    // گواهیِ نامعتبر باعث شکست اتصال می‌شود، اما MITM پذیرفته نمی‌شود.
     if sec == "reality" {
         let mut r = json!({ "enabled": true });
         if !g(p, "pbk").is_empty() { r["public_key"] = json!(g(p, "pbk")); }
@@ -2446,11 +2444,7 @@ pub fn singbox_outbound(link: &str) -> Option<Value> {
         let mut p = HashMap::new();
         for (a, b) in [("path", gs("path")), ("host", gs("host")), ("sni", gs("sni")),
             ("serviceName", gs("path")), ("alpn", gs("alpn")), ("fp", gs("fp"))] { p.insert(a.to_string(), b); }
-        // allowInsecure در vmess داخلِ JSON است نه query → sb_tls باید ببیندش
-        let insec = j.get("allowInsecure").map(|v| v.as_bool().unwrap_or(false)
-            || v.as_str().map(|s| s == "1" || s.eq_ignore_ascii_case("true")).unwrap_or(false))
-            .unwrap_or(false);
-        if insec { p.insert("insecure".to_string(), "1".to_string()); }
+        // allowInsecure در لینک‌های VMess نادیده گرفته می‌شود؛ TLS باید اعتبارسنجی شود.
         let aid: u64 = j.get("aid").and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))).unwrap_or(0);
         let scy = gs("scy"); let scy = if scy.is_empty() { "auto".into() } else { scy };
         let mut o = json!({ "type": "vmess", "tag": "proxy", "server": add, "server_port": port,
@@ -2502,7 +2496,6 @@ pub fn singbox_outbound(link: &str) -> Option<Value> {
         let p = parse_qs(u.query().unwrap_or(""));
         let sni = if !g(&p, "sni").is_empty() { g(&p, "sni") } else { &add };
         let mut tls = json!({ "enabled": true, "server_name": sni });
-        if g(&p, "insecure") == "1" || g(&p, "allowInsecure") == "1" { tls["insecure"] = json!(true); }
         if !g(&p, "alpn").is_empty() { tls["alpn"] = json!(g(&p, "alpn").split(',').collect::<Vec<_>>()); }
         let mut o = json!({ "type": "hysteria2", "tag": "proxy", "server": add, "server_port": port, "password": pwd, "tls": tls });
         // obfs (salamander) اگر بود
@@ -2521,15 +2514,14 @@ pub fn singbox_outbound(link: &str) -> Option<Value> {
         let p = parse_qs(u.query().unwrap_or(""));
         let sni = if !g(&p, "sni").is_empty() { g(&p, "sni") } else { &add };
         let alpn: Vec<&str> = if g(&p, "alpn").is_empty() { vec!["h3"] } else { g(&p, "alpn").split(',').collect() };
-        let mut tls = json!({ "enabled": true, "server_name": sni, "alpn": alpn });
-        if g(&p, "allow_insecure") == "1" || g(&p, "insecure") == "1" { tls["insecure"] = json!(true); }
+        let tls = json!({ "enabled": true, "server_name": sni, "alpn": alpn });
         let cc = if g(&p, "congestion_control").is_empty() { "bbr" } else { g(&p, "congestion_control") };
         let mode = if g(&p, "udp_relay_mode").is_empty() { "native" } else { g(&p, "udp_relay_mode") };
         return Some(json!({ "type": "tuic", "tag": "proxy", "server": add, "server_port": port,
             "uuid": uuid, "password": pwd, "congestion_control": cc, "udp_relay_mode": mode, "tls": tls }));
     }
     // AnyTLS — ضدِ اثرِ انگشتِ TLS-in-TLS (پدینگ + چندپlex). sing-box client دارد.
-    // فرمتِ لینک: anytls://password@host:port?sni=...&insecure=1#name
+    // فرمتِ لینک: anytls://password@host:port?sni=... (insecure در صورتِ وجود نادیده گرفته می‌شود)
     if low.starts_with("anytls://") {
         let u = url::Url::parse(link).ok()?;
         let pwd = urlencoding::decode(u.username()).map(|c| c.into_owned()).unwrap_or_default();
@@ -2540,8 +2532,7 @@ pub fn singbox_outbound(link: &str) -> Option<Value> {
         let mut o = json!({ "type": "anytls", "tag": "proxy", "server": add, "server_port": port,
             "password": pwd });
         // anytls بدونِ TLS رد می‌شود («TLS required») — همیشه TLS روشن است
-        let mut tls = json!({ "enabled": true, "server_name": sni });
-        if g(&p, "insecure") == "1" || g(&p, "allowInsecure") == "1" { tls["insecure"] = json!(true); }
+        let tls = json!({ "enabled": true, "server_name": sni });
         o["tls"] = tls;
         return Some(o);
     }
@@ -2555,12 +2546,8 @@ fn is_singbox_only(link: &str) -> bool {
         || l.starts_with("wg://") || l.starts_with("anytls://")
 }
 
-// ── کانفیگ‌های insecure (allowInsecure / گواهیِ self-signed / SNIِ ناهمخوان) ──
-// xray v26 از ۲۰۲۶-۰۶-۰۱ این فیلد را کامل رد می‌کند و معادلِ واقعی‌اش
-// (pinnedPeerCertSha256) به هشِ گواهی نیاز دارد که در لینک نیست. اگر فقط فیلد را
-// دور بیندازیم، اعتبارسنجیِ گواهی روشن می‌ماند و همان کانفیگ‌هایی که نسخهٔ ۱.۰.۰
-// (xray قدیمی) وصل می‌شد، در تست و اتصال «مرده» دیده می‌شوند. sing-box هنوز
-// tls.insecure را دارد؛ پس این کانفیگ‌ها با sing-box می‌روند.
+// پرچم‌های allowInsecure/insecure فقط برای هشدار به کاربر شناسایی می‌شوند.
+// لینکِ واردشده نباید بتواند اعتبارسنجیِ گواهیِ TLS را بی‌صدا خاموش کند.
 fn link_wants_insecure(link: &str) -> bool {
     let t = link.trim();
     let l = t.to_lowercase();
@@ -2574,14 +2561,14 @@ fn link_wants_insecure(link: &str) -> bool {
     }
     l.contains("allowinsecure=1") || l.contains("allowinsecure=true")
         || l.contains("insecure=1") || l.contains("insecure=true")
-        || l.contains("allow_insecure=1")
+        || l.contains("allow_insecure=1") || l.contains("allow_insecure=true")
 }
 
 // آیا این کانفیگ با sing-box بالا بیاید؟ (هستهٔ xray نمی‌تواند یا نباید بشود)
 fn needs_singbox(link: &str) -> bool {
-    if is_wireguard(link) || is_singbox_only(link) { return true; }
-    // XHTTP را sing-box ندارد → همان مسیرِ xray می‌ماند
-    link_wants_insecure(link) && singbox_outbound(link).is_some()
+    // فقط پروتکل‌هایی که Xray پشتیبانی نمی‌کند به sing-box می‌روند.
+    // allowInsecure باعث انتخابِ sing-box نمی‌شود؛ هر دو هسته باید TLS را validate کنند.
+    is_wireguard(link) || is_singbox_only(link)
 }
 
 // آیا Fragment (ضدِ DPI با finalmask) برای این کانفیگ معنا دارد؟
@@ -2602,7 +2589,15 @@ fn build_singbox_proxy_config(link: &str, port: u16, mport: u16, apps: &[String]
         "log": { "level": "info", "timestamp": true, "output": access_log_path().to_string_lossy() },
         "dns": {
             "servers": [
-                { "tag": "proxy-dns", "type": "https", "server": "1.1.1.1", "detour": "proxy" },
+                // Bootstrap فقط برای resolve کردنِ hostname سرورِ VPN است؛ مستقیم به IP وصل می‌شود
+                // تا DNS مسمومِ اپراتور، خودِ اتصالِ تونل را از ابتدا خراب نکند.
+                { "tag": "bootstrap-dns", "type": "https", "server": "1.1.1.1",
+                  "server_port": 443, "path": "/dns-query",
+                  "tls": { "enabled": true, "server_name": "cloudflare-dns.com" }, "detour": "direct" },
+                // DNS سایت‌های کاربر از داخلِ تونل می‌رود؛ به bootstrap متکی نیست.
+                { "tag": "proxy-dns", "type": "https", "server": "1.1.1.1",
+                  "server_port": 443, "path": "/dns-query",
+                  "tls": { "enabled": true, "server_name": "cloudflare-dns.com" }, "detour": "proxy" },
                 { "tag": "local-dns", "type": "local" }
             ],
             "final": "proxy-dns", "strategy": "prefer_ipv4"
@@ -2610,7 +2605,7 @@ fn build_singbox_proxy_config(link: &str, port: u16, mport: u16, apps: &[String]
         "inbounds": [{ "type": "mixed", "tag": "in", "listen": "127.0.0.1", "listen_port": port }],
         "outbounds": [ ob, { "type": "direct", "tag": "direct" } ],
         "route": {
-            "final": "proxy", "default_domain_resolver": { "server": "local-dns" },
+            "final": "proxy", "default_domain_resolver": { "server": "bootstrap-dns" },
             "rules": [
                 // sniff لازم است وگرنه قاعده‌ی «protocol: dns» تشخیص داده نمی‌شود و
                 // DNSِ برنامه‌ها به‌جای hijack، خام از تونل می‌رود (کندتر و بی‌کش)
@@ -2766,6 +2761,75 @@ const IR_DOMAINS: &[&str] = &[
 
 // chain_port > 0 یعنی Fragment روشن است و ترافیک از یک xrayِ محلی رد می‌شود
 // (sing-box خودش finalmask ندارد). آن xray پروتکلِ واقعی را به سرور می‌برد.
+// پروبِ حجمی: بعضی نت‌ها (مثلِ همراه‌اول) دست‌دهی و پاسخِ کوچک (204) را رد می‌کنند
+// ولی اتصال بعد از چند ده کیلوبایت یخ می‌زند. پس باید واقعاً ۶۴KB رد شود.
+fn probe_volume(port: Option<u16>) -> bool {
+    use std::io::Read;
+    const NEED: u64 = 64 * 1024;
+    for url in [
+        "https://speed.cloudflare.com/__down?bytes=65536",
+        "https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js",
+    ] {
+        let mut b = ureq::AgentBuilder::new().timeout(Duration::from_secs(10));
+        if let Some(p) = port {
+            let Ok(px) = ureq::Proxy::new(&format!("http://127.0.0.1:{p}")) else { return false };
+            b = b.proxy(px);
+        }
+        let Ok(r) = b.build().get(url).call() else { continue };
+        let mut body = r.into_reader().take(NEED);
+        if std::io::copy(&mut body, &mut std::io::sink()).map(|n| n >= NEED).unwrap_or(false) { return true; }
+    }
+    false
+}
+
+// ── عیب‌یابی: برگرداندنِ اینترنتِ ویندوز ──
+pub fn repair_network(deep: bool) -> Result<String, String> {
+    // اگر نشست فعالی داریم، خودِ disconnect مالکیتِ پراکسی را بررسی و snapshot را برمی‌گرداند.
+    // بازیابیِ legacy فقط برای اجرایِ قبلیِ crash است؛ اجرای دوبارهٔ آن بعد از disconnect
+    // ممکن است یک پراکسیِ دستیِ تازهٔ کاربر را با snapshot قدیمی overwrite کند.
+    let (had_active_session, had_tun_session) = {
+        let g = eng().lock().unwrap();
+        (g.connected, g.sb.is_some())
+    };
+    disconnect();
+    // disconnect پراکسیِ سیستم را فقط برای حالتِ proxy برمی‌گرداند؛ TUN ممکن است
+    // هم‌زمان با یک loopback قدیمیِ باقی‌مانده اجرا شده باشد، پس stale را هم بررسی کن.
+    if (!had_active_session || had_tun_session) && !restore_proxy_if_stale() {
+        return Err("بازیابیِ پراکسیِ ویندوز انجام نشد؛ marker نگه داشته شد تا بعداً دوباره تلاش شود".into());
+    }
+    refresh_inet();
+    let _ = Command::new("ipconfig").arg("/flushdns").creation_flags(NOWIN).output();
+
+    // مقادیرِ Game Boost فقط وقتی state باقی مانده باشد بازیابی می‌شوند؛ در این حالت UAC لازم است.
+    if let Err(e) = restore_gameboost_state() {
+        log(format!("⚠️ بازیابیِ Game Boost کامل نشد: {e}"));
+        return Err(format!("بازیابیِ تنظیماتِ Game Boost کامل نشد: {e}"));
+    }
+
+    if deep {
+        let Some(h) = spawn_elevated(std::path::Path::new("cmd.exe"),
+            "/c netsh winsock reset && netsh int ip reset && ipconfig /flushdns")
+        else { return Err("دسترسیِ ادمین رد شد".into()) };
+        let wait = unsafe { WaitForSingleObject(h as *mut _, 45_000) };
+        let mut exit_code = u32::MAX;
+        let got_exit_code = wait == 0 && unsafe { GetExitCodeProcess(h as *mut _, &mut exit_code) } != 0;
+        unsafe { CloseHandle(h as *mut _); }
+        if wait == 0x0000_0102 {
+            return Err("ریستِ شبکه هنوز تمام نشده؛ پنجرهٔ ادمین را بررسی کن و دوباره وضعیت را تست کن".into());
+        }
+        if wait != 0 || !got_exit_code {
+            return Err("نتوانستم پایانِ دستورهای ریستِ شبکه را تأیید کنم".into());
+        }
+        if exit_code != 0 {
+            return Err(format!("یکی از دستورهای ریستِ شبکه با کد {exit_code} خطا داد؛ سایر تنظیمات را دستی تغییر ندادم"));
+        }
+        log("🛠 ریستِ کاملِ شبکه اجرا شد — ویندوز را ری‌استارت کن");
+        return Ok("restart".into());
+    }
+    log("🛠 تعمیرِ اینترنت انجام شد");
+    Ok("ok".into())
+}
+
 fn build_tun_config_apps(link: &str, game: bool, bypass_iran: bool, apps: &[String], chain_port: u16) -> Option<Value> {
     let ob = if chain_port > 0 {
         json!({ "type": "socks", "tag": "proxy", "server": "127.0.0.1",
@@ -2777,9 +2841,11 @@ fn build_tun_config_apps(link: &str, game: bool, bypass_iran: bool, apps: &[Stri
     //   system → ترجمه با استکِ خودِ ویندوز: سریع‌ترین برای TCP (دانلود/وب)
     //   mixed  → TCP با system + UDP با gVisor: هم سرعتِ system، هم UDPِ پایدار برای
     //            تماسِ دیسکورد/بازی. قبلاً پیش‌فرض gvisor بود که TCP را کندتر می‌کرد.
-    // گیم: system + MTU کمی پایین‌تر (کاهشِ فرگمنت/جیتر).
+    // MTU محافظه‌کارانه برای شبکه‌های موبایل/تونل‌شده؛ 1500 در بعضی مسیرهای
+    // cellular باعث packet fragmentation یا PMTU black-hole می‌شود.
+    // گیم: system stack + همین MTU پایین‌تر برای کاهشِ فرگمنت/جیتر.
     let stack = if game { "system" } else { "mixed" };
-    let mtu = if game { 1400 } else { 1500 };
+    let mtu = 1400;
     let mut rules = vec![
         json!({ "action": "sniff" }),
         json!({ "protocol": "dns", "action": "hijack-dns" }),
@@ -2859,7 +2925,15 @@ fn build_tun_config_apps(link: &str, game: bool, bypass_iran: bool, apps: &[Stri
         "log": { "level": "info", "timestamp": true, "output": access_log_path().to_string_lossy() },
         "dns": {
             "servers": [
-                { "tag": "proxy-dns", "type": "https", "server": "1.1.1.1", "detour": "proxy" },
+                // Bootstrap فقط برای resolve کردنِ hostname سرورِ VPN است؛ مستقیم به IP وصل می‌شود
+                // تا DNS مسمومِ اپراتور، خودِ اتصالِ تونل را از ابتدا خراب نکند.
+                { "tag": "bootstrap-dns", "type": "https", "server": "1.1.1.1",
+                  "server_port": 443, "path": "/dns-query",
+                  "tls": { "enabled": true, "server_name": "cloudflare-dns.com" }, "detour": "direct" },
+                // DNS سایت‌های کاربر از داخلِ تونل می‌رود؛ به bootstrap متکی نیست.
+                { "tag": "proxy-dns", "type": "https", "server": "1.1.1.1",
+                  "server_port": 443, "path": "/dns-query",
+                  "tls": { "enabled": true, "server_name": "cloudflare-dns.com" }, "detour": "proxy" },
                 { "tag": "local-dns", "type": "local" }
             ],
             // IPv6 پشتیبانی: AAAA هم resolve می‌شود و از تونل (fdfe:…/126) رد می‌شود.
@@ -2885,7 +2959,7 @@ fn build_tun_config_apps(link: &str, game: bool, bypass_iran: bool, apps: &[Stri
             "auto_detect_interface": true, "final": "proxy",
             // فقط وقتی قاعدهٔ پروسه‌ای داریم (fragment chain / per-app)
             "find_process": need_proc,
-            "default_domain_resolver": { "server": "local-dns" },
+            "default_domain_resolver": { "server": "bootstrap-dns" },
             "rules": rules
         }
     }))
@@ -2906,6 +2980,7 @@ extern "system" { fn ShellExecuteExW(info: *mut ShExecInfoW) -> i32; }
 extern "system" {
     fn TerminateProcess(h: *mut core::ffi::c_void, code: u32) -> i32;
     fn WaitForSingleObject(h: *mut core::ffi::c_void, ms: u32) -> u32;
+    fn GetExitCodeProcess(h: *mut core::ffi::c_void, code: *mut u32) -> i32;
     fn CloseHandle(h: *mut core::ffi::c_void) -> i32;
 }
 fn wide(s: &str) -> Vec<u16> {
@@ -2943,45 +3018,134 @@ fn kill_handle(h: isize) { unsafe { TerminateProcess(h as *mut _, 0); CloseHandl
 //   نکته: اولویت‌دهیِ QoS به پکت‌ها روی اینترنت از سمتِ کلاینت شدنی نیست (روتر/ISP
 //   تصمیم می‌گیرند)، پس آن را الکی وعده نمی‌دهیم.
 // ==========================================================================
-const GAMEBOOST_PS: &str = r#"param([string]$Cfg,[string]$SingBox,[string]$StopFlag,[string]$StateFile,[string]$GameExe="")
-$ErrorActionPreference='SilentlyContinue'
+const GAMEBOOST_PS: &str = r#"param([string]$Cfg,[string]$SingBox,[string]$StopFlag,[string]$StateFile,[string]$GameExe="",[switch]$RecoverOnly,[string]$LegacyList="")
+$ErrorActionPreference='Stop'
 $mm='HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
 $mmReg='HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
+function Set-RegDword([string]$Key,[string]$Name,[object]$Value) {
+  $number=[int64]$Value
+  if($number -lt 0){ $number += 4294967296 }
+  $data=('0x{0:X8}' -f ([uint32]$number))
+  & reg.exe add $Key /v $Name /t REG_DWORD /d $data /f | Out-Null
+  if($LASTEXITCODE -ne 0){ throw "Could not set registry value $Name" }
+}
+function Delete-RegValue([string]$Key,[string]$Name) {
+  $null = & reg.exe query $Key /v $Name 2>$null
+  if($LASTEXITCODE -eq 0){
+    & reg.exe delete $Key /v $Name /f | Out-Null
+    if($LASTEXITCODE -ne 0){ throw "Could not remove registry value $Name" }
+  }
+}
+function Revert-Boost([string]$Path=$StateFile) {
+  if(-not (Test-Path -LiteralPath $Path)){ return }
+  $state=Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+
+  # v2 state records explicit existence flags; old state files are handled best-effort.
+  $ntiExists = if($null -ne $state.PSObject.Properties['ntiExists']) { [bool]$state.ntiExists } else { $null -ne $state.nti }
+  $srExists  = if($null -ne $state.PSObject.Properties['srExists'])  { [bool]$state.srExists }  else { $null -ne $state.sr }
+  if($ntiExists){ Set-RegDword $mmReg 'NetworkThrottlingIndex' ([uint32]$state.nti) }
+  else { Delete-RegValue $mmReg 'NetworkThrottlingIndex' }
+  if($srExists){ Set-RegDword $mmReg 'SystemResponsiveness' ([uint32]$state.sr) }
+  else { Delete-RegValue $mmReg 'SystemResponsiveness' }
+
+  foreach($i in $state.ifaces){
+    if(Test-Path -LiteralPath $i.path){
+      $tafExists = if($null -ne $i.PSObject.Properties['tafExists']) { [bool]$i.tafExists } else { $null -ne $i.taf }
+      $tndExists = if($null -ne $i.PSObject.Properties['tndExists']) { [bool]$i.tndExists } else { $null -ne $i.tnd }
+      if($tafExists){ New-ItemProperty -LiteralPath $i.path -Name TcpAckFrequency -Value ([uint32]$i.taf) -PropertyType DWord -Force | Out-Null }
+      else {
+        $current=Get-ItemProperty -LiteralPath $i.path -ErrorAction Stop
+        if($null -ne $current.PSObject.Properties['TcpAckFrequency']) { Remove-ItemProperty -LiteralPath $i.path -Name TcpAckFrequency -ErrorAction Stop }
+      }
+      if($tndExists){ New-ItemProperty -LiteralPath $i.path -Name TCPNoDelay -Value ([uint32]$i.tnd) -PropertyType DWord -Force | Out-Null }
+      else {
+        $current=Get-ItemProperty -LiteralPath $i.path -ErrorAction Stop
+        if($null -ne $current.PSObject.Properties['TCPNoDelay']) { Remove-ItemProperty -LiteralPath $i.path -Name TCPNoDelay -ErrorAction Stop }
+      }
+    }
+  }
+  if($state.svc){
+    foreach($s in $state.svc.PSObject.Properties.Name){
+      $entry=$state.svc.$s
+      # schema قدیمی فقط رشتهٔ Status داشت؛ schema 2 وضعیت و StartMode را نگه می‌دارد.
+      $status=if($entry -is [string]){ $entry }else{ [string]$entry.status }
+      $startType=if($entry -is [string]){ '' }else{ [string]$entry.startType }
+      if($status -eq 'Running'){
+        $service=Get-Service -Name $s -ErrorAction SilentlyContinue
+        if($service -and $service.Status -ne 'Running'){
+          if($startType -eq 'Disabled'){ Set-Service -Name $s -StartupType Manual -ErrorAction Stop }
+          Start-Service -Name $s -ErrorAction Stop
+        }
+        # اگر سرویس در اصل Disabled ولی موقتاً Running بوده، StartMode را هم برگردان.
+        if($startType -eq 'Disabled'){ Set-Service -Name $s -StartupType Disabled -ErrorAction Stop }
+      }
+    }
+  }
+  # Keep the recovery file if any essential restoration above throws.
+  Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
+}
 function Apply-Boost {
-  $state=[ordered]@{nti=$null;sr=$null;ifaces=@();svc=@{}}
-  $state.nti=(Get-ItemProperty $mm -Name NetworkThrottlingIndex).NetworkThrottlingIndex
-  $state.sr =(Get-ItemProperty $mm -Name SystemResponsiveness).SystemResponsiveness
-  reg add $mmReg /v NetworkThrottlingIndex /t REG_DWORD /d 0xffffffff /f | Out-Null
-  reg add $mmReg /v SystemResponsiveness /t REG_DWORD /d 0 /f | Out-Null
+  $nti=(Get-ItemProperty -LiteralPath $mm -Name NetworkThrottlingIndex -ErrorAction SilentlyContinue).NetworkThrottlingIndex
+  $sr =(Get-ItemProperty -LiteralPath $mm -Name SystemResponsiveness -ErrorAction SilentlyContinue).SystemResponsiveness
+  $mmProps=Get-ItemProperty -LiteralPath $mm -ErrorAction Stop
+  $state=[ordered]@{
+    schema=2
+    ntiExists=($null -ne $mmProps -and $null -ne $mmProps.PSObject.Properties['NetworkThrottlingIndex'])
+    nti=$nti
+    srExists=($null -ne $mmProps -and $null -ne $mmProps.PSObject.Properties['SystemResponsiveness'])
+    sr=$sr
+    ifaces=@()
+    svc=[ordered]@{}
+  }
   $base='HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces'
-  foreach($k in Get-ChildItem $base){
-    $p=Get-ItemProperty $k.PSPath
+  foreach($k in (Get-ChildItem -LiteralPath $base -ErrorAction SilentlyContinue)){
+    $p=Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop
     if($p.DhcpIPAddress -or $p.IPAddress){
-      $state.ifaces+=(New-Object psobject -Property @{path=$k.PSPath;taf=$p.TcpAckFrequency;tnd=$p.TCPNoDelay})
-      Set-ItemProperty $k.PSPath -Name TcpAckFrequency -Value 1 -Type DWord
-      Set-ItemProperty $k.PSPath -Name TCPNoDelay -Value 1 -Type DWord
+      $tafProp=$p.PSObject.Properties['TcpAckFrequency']
+      $tndProp=$p.PSObject.Properties['TCPNoDelay']
+      $state.ifaces+=([ordered]@{
+        path=$k.PSPath
+        tafExists=($null -ne $tafProp); taf=$(if($null -ne $tafProp){$tafProp.Value}else{$null})
+        tndExists=($null -ne $tndProp); tnd=$(if($null -ne $tndProp){$tndProp.Value}else{$null})
+      })
     }
   }
   foreach($s in 'wuauserv','BITS','DoSvc'){
-    $svc=Get-Service $s
-    if($svc){ $state.svc[$s]=$svc.Status.ToString(); if($svc.Status -eq 'Running'){ Stop-Service $s -Force } }
+    $service=Get-Service -Name $s -ErrorAction SilentlyContinue
+    $cim=Get-CimInstance -ClassName Win32_Service -Filter "Name='$s'" -ErrorAction SilentlyContinue
+    if($service){
+      $mode=if($cim){ [string]$cim.StartMode }else{ '' }
+      $state.svc[$s]=[ordered]@{ status=$service.Status.ToString(); startType=$mode }
+    }
   }
-  $state|ConvertTo-Json -Depth 6|Set-Content -Path $StateFile -Encoding UTF8
-}
-function Revert-Boost {
-  if(-not (Test-Path $StateFile)){return}
-  $state=Get-Content $StateFile -Raw|ConvertFrom-Json
-  if($state.nti -is [int] -and $state.nti -ge 0){ reg add $mmReg /v NetworkThrottlingIndex /t REG_DWORD /d $state.nti /f|Out-Null } else { reg delete $mmReg /v NetworkThrottlingIndex /f|Out-Null }
-  if($state.sr -is [int] -and $state.sr -ge 0){ reg add $mmReg /v SystemResponsiveness /t REG_DWORD /d $state.sr /f|Out-Null }
+
+  # Persist the complete rollback snapshot BEFORE the first registry/service modification.
+  $stateDir=Split-Path -Parent $StateFile
+  if($stateDir){ [IO.Directory]::CreateDirectory($stateDir) | Out-Null }
+  $tmpState="$StateFile.tmp"
+  $json=$state | ConvertTo-Json -Depth 8
+  [IO.File]::WriteAllText($tmpState,$json,[System.Text.UTF8Encoding]::new($false))
+  Move-Item -LiteralPath $tmpState -Destination $StateFile -Force
+
+  Set-RegDword $mmReg 'NetworkThrottlingIndex' ([uint32]::MaxValue)
+  Set-RegDword $mmReg 'SystemResponsiveness' '0'
   foreach($i in $state.ifaces){
-    if($null -ne $i.taf){ Set-ItemProperty $i.path -Name TcpAckFrequency -Value ([int]$i.taf) -Type DWord } else { Remove-ItemProperty $i.path -Name TcpAckFrequency }
-    if($null -ne $i.tnd){ Set-ItemProperty $i.path -Name TCPNoDelay -Value ([int]$i.tnd) -Type DWord } else { Remove-ItemProperty $i.path -Name TCPNoDelay }
+    New-ItemProperty -LiteralPath $i.path -Name TcpAckFrequency -Value 1 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -LiteralPath $i.path -Name TCPNoDelay -Value 1 -PropertyType DWord -Force | Out-Null
   }
-  if($state.svc){ foreach($s in $state.svc.PSObject.Properties.Name){ if($state.svc.$s -eq 'Running'){ Start-Service $s } } }
-  Remove-Item $StateFile -Force
+  foreach($s in $state.svc.Keys){
+    if($state.svc[$s].status -eq 'Running'){ Stop-Service -Name $s -Force -ErrorAction SilentlyContinue }
+  }
 }
+
 Revert-Boost
-Remove-Item $StopFlag -Force -ErrorAction SilentlyContinue
+if($RecoverOnly){
+  if($LegacyList -and (Test-Path -LiteralPath $LegacyList)){
+    $legacyPaths=Get-Content -LiteralPath $LegacyList -Raw | ConvertFrom-Json
+    foreach($legacyPath in $legacyPaths){ Revert-Boost -Path ([string]$legacyPath) }
+  }
+  exit 0
+}
 try{
   Apply-Boost
   Start-Job -ScriptBlock{ param($extra,$flag)
@@ -3000,9 +3164,123 @@ finally{
   Get-Job|Stop-Job -ErrorAction SilentlyContinue
   Get-Job|Remove-Job -Force -ErrorAction SilentlyContinue
   Revert-Boost
-  Remove-Item $StopFlag -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $StopFlag -Force -ErrorAction SilentlyContinue
 }
 "#;
+
+fn gameboost_state_file() -> PathBuf { app_data_dir().join("gameboost-state.json") }
+
+// نسخه‌های قبلی state را در TEMP نگه می‌داشتند؛ پیش از ارسال StopFlag یک کپیِ امن
+// در AppData می‌گیریم تا اگر wrapper قدیمی هنگامِ خروج state را زود حذف کرد،
+// Repair هنوز بتواند مقادیرِ اولیه را بازیابی کند.
+fn preserve_legacy_gameboost_states() {
+    let legacy_dir = app_data_dir().join("gameboost-legacy");
+    if std::fs::create_dir_all(&legacy_dir).is_err() { return; }
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with("shabgard_boost_") && name.ends_with(".state.json") {
+            let dest = legacy_dir.join(&name);
+            if !dest.exists() { let _ = std::fs::copy(entry.path(), dest); }
+        }
+    }
+}
+
+// بازیابیِ تنظیماتِ باقی‌مانده از Game Boost بعد از crash/خاموشی ناگهانی.
+// فقط وقتی state واقعاً وجود دارد UAC درخواست می‌شود.
+fn restore_gameboost_state() -> Result<bool, String> {
+    preserve_legacy_gameboost_states();
+    let state = gameboost_state_file();
+    let mut legacy_states: Vec<PathBuf> = Vec::new();
+    let mut legacy_temp_states: Vec<PathBuf> = Vec::new();
+    let legacy_dir = app_data_dir().join("gameboost-legacy");
+    let temp_dir = std::env::temp_dir();
+    if let Ok(entries) = std::fs::read_dir(&legacy_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with("shabgard_boost_") && name.ends_with(".state.json") {
+                legacy_states.push(entry.path());
+            }
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(&temp_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with("shabgard_boost_") && name.ends_with(".state.json") {
+                let path = entry.path();
+                legacy_temp_states.push(path.clone());
+                let file_name = entry.file_name();
+                let already_saved = legacy_states.iter().any(|p| p.file_name() == Some(file_name.as_os_str()));
+                if !already_saved { legacy_states.push(path); }
+                // اگر wrapper قدیمی هنوز زنده است، به آن فرصت بده خودش clean exit کند.
+                if let Some(pid) = name.strip_prefix("shabgard_boost_")
+                    .and_then(|v| v.strip_suffix(".state.json"))
+                    .and_then(|v| v.parse::<u32>().ok()) {
+                    if pid != std::process::id() {
+                        let _ = std::fs::write(temp_dir.join(format!("shabgard_stop_{pid}.flag")), b"stop");
+                    }
+                }
+            }
+        }
+    }
+    if !state.exists() && legacy_states.is_empty() { return Ok(false); }
+    // Give previous wrappers up to 12 seconds to finish their own rollback before this one runs.
+    for _ in 0..48 {
+        if legacy_temp_states.iter().all(|p| !p.exists()) { break; }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+
+    let data_dir = app_data_dir();
+    let script = data_dir.join("recover-gameboost.ps1");
+    let legacy_list = data_dir.join("gameboost-legacy-list.json");
+    std::fs::write(&script, GAMEBOOST_PS).map_err(|e| format!("نوشتنِ اسکریپتِ بازیابی نشد: {e}"))?;
+    let mut recovery_paths = legacy_states.clone();
+    for path in &legacy_temp_states {
+        if !recovery_paths.iter().any(|existing| existing == path) {
+            recovery_paths.push(path.clone());
+        }
+    }
+    let legacy_strings: Vec<String> = recovery_paths.iter()
+        .map(|p| p.to_string_lossy().to_string()).collect();
+    std::fs::write(&legacy_list, serde_json::to_vec(&legacy_strings).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("نوشتنِ فهرستِ stateهای قدیمی نشد: {e}"))?;
+    let params = format!(
+        "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{}\" -StateFile \"{}\" -RecoverOnly -LegacyList \"{}\"",
+        script.to_string_lossy(), state.to_string_lossy(), legacy_list.to_string_lossy()
+    );
+    let Some(h) = spawn_elevated(std::path::Path::new("powershell.exe"), &params) else {
+        let _ = std::fs::remove_file(&script);
+        let _ = std::fs::remove_file(&legacy_list);
+        return Err("دسترسیِ ادمین برای برگرداندنِ تنظیماتِ Game Boost تأیید نشد".into());
+    };
+    let wait = unsafe { WaitForSingleObject(h as *mut _, 45_000) };
+    let mut exit_code = u32::MAX;
+    let got_exit_code = wait == 0 && unsafe { GetExitCodeProcess(h as *mut _, &mut exit_code) } != 0;
+    unsafe { CloseHandle(h as *mut _); }
+    if wait == 0x0000_0102 {
+        return Err("بازیابیِ Game Boost بیش از ۴۵ ثانیه طول کشید؛ فایل‌های بازیابی نگه داشته شدند".into());
+    }
+    if wait != 0 || !got_exit_code || exit_code != 0 {
+        return Err(format!("اسکریپتِ بازیابیِ Game Boost کامل نشد (کد: {exit_code})؛ فایل‌های بازیابی نگه داشته شدند"));
+    }
+    let _ = std::fs::remove_file(&script);
+    let _ = std::fs::remove_file(&legacy_list);
+    for p in &legacy_temp_states {
+        if let Some(pid) = p.file_name().and_then(|n| n.to_str())
+            .and_then(|n| n.strip_prefix("shabgard_boost_"))
+            .and_then(|n| n.strip_suffix(".state.json"))
+            .and_then(|n| n.parse::<u32>().ok()) {
+            let _ = std::fs::remove_file(temp_dir.join(format!("shabgard_stop_{pid}.flag")));
+        }
+    }
+    let legacy_left = recovery_paths.iter().any(|p| p.exists());
+    if wait != 0 || state.exists() || legacy_left {
+        return Err("حداقل یک فایلِ state باقی مانده؛ بازیابی با موفقیت تأیید نشد".into());
+    }
+    let _ = std::fs::remove_dir(&legacy_dir);
+    log("✅ تنظیماتِ باقی‌ماندهٔ Game Boost به حالتِ قبل برگشت");
+    Ok(true)
+}
 
 // بستنِ پروسه‌ی کمکی (لایه‌ی Fragment) در مسیرهای خطا
 fn drop_child(c: &mut Option<std::process::Child>) {
@@ -3128,7 +3406,7 @@ pub fn connect_tun(link: &str, game: bool, bypass_iran: bool, boost: bool, game_
         // موقعِ دیدنِ فایلِ StopFlag همه‌چیز را برمی‌گرداند (پس با یک UAC هم بوست هم تونل).
         let ps = std::env::temp_dir().join(format!("shabgard_boost_{pid}.ps1"));
         let flag = std::env::temp_dir().join(format!("shabgard_stop_{pid}.flag"));
-        let state = std::env::temp_dir().join(format!("shabgard_boost_{pid}.state.json"));
+        let state = gameboost_state_file();
         let _ = std::fs::remove_file(&flag);
         std::fs::write(&ps, GAMEBOOST_PS).map_err(|e| e.to_string())?;
         let sb = bin("sing-box.exe");
@@ -3181,7 +3459,7 @@ pub fn connect_tun(link: &str, game: bool, bypass_iran: bool, boost: bool, game_
     let mut ok = false;
     for _ in 0..3 {
         if cur_gen() != my_gen { stop_tun(h, &stop_flag); let _ = std::fs::remove_file(&tmp); drop_child(&mut xchild); return Err("کنسل شد".into()); }
-        if probe_direct() { ok = true; break; }
+        if probe_direct() && probe_volume(None) { ok = true; break; }
         std::thread::sleep(Duration::from_millis(1200));
     }
     if cur_gen() != my_gen { stop_tun(h, &stop_flag); let _ = std::fs::remove_file(&tmp); drop_child(&mut xchild); return Err("کنسل شد".into()); }
@@ -3215,8 +3493,8 @@ pub fn connect_tun(link: &str, game: bool, bypass_iran: bool, boost: bool, game_
 fn stop_tun(h: isize, stop_flag: &Option<PathBuf>) {
     if let Some(flag) = stop_flag {
         let _ = std::fs::write(flag, b"stop");
-        // تا ۶ ثانیه فرصت بده رَپر revert کند و خودش خارج شود
-        for _ in 0..32 { if !handle_alive(h) { break; } std::thread::sleep(Duration::from_millis(250)); }
+        // تا ۱۲ ثانیه فرصت بده رَپر revert کند و خودش خارج شود
+        for _ in 0..48 { if !handle_alive(h) { break; } std::thread::sleep(Duration::from_millis(250)); }
     } else {
         std::thread::sleep(Duration::from_millis(300));
     }
@@ -3322,7 +3600,11 @@ pub fn connect_relay(auth_key: &str, script_ids: Vec<String>) -> Result<(), Stri
         log("خطا: رله جواب نداد (GAS/Worker مشکل دارد)");
         return Err("رله جواب نداد — مراحلِ ویزارد (Deploy و دسترسیِ Anyone) را چک کن".into());
     }
-    set_proxy(&format!("127.0.0.1:{RELAY_PORT}"));
+    if !set_proxy(&format!("127.0.0.1:{RELAY_PORT}")) {
+        let mut c = child; let _ = c.kill(); let _ = c.wait();
+        let _ = std::fs::remove_file(&cfg_path);
+        return Err("ویندوز نتوانست پراکسیِ شبگرد را فعال کند؛ وضعیتِ قبلی بازیابی شد".into());
+    }
     let gen = {
         let mut g = eng().lock().unwrap();
         g.gen += 1;
@@ -3344,6 +3626,10 @@ extern "system" {
 }
 fn refresh_inet() { unsafe { InternetSetOptionW(std::ptr::null_mut(), 39, std::ptr::null_mut(), 0); InternetSetOptionW(std::ptr::null_mut(), 37, std::ptr::null_mut(), 0); } }
 fn reg(args: &[&str]) { let _ = Command::new("reg").args(args).creation_flags(NOWIN).output(); }
+fn reg_checked(args: &[&str]) -> bool {
+    Command::new("reg").args(args).creation_flags(NOWIN).output()
+        .map(|out| out.status.success()).unwrap_or(false)
+}
 const IKEY: &str = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
 
 fn reg_query(val: &str) -> String {
@@ -3373,19 +3659,48 @@ fn prev_file() -> PathBuf { app_data_dir().join("prev-proxy.json") }
 // پراکسیِ اصلیِ کاربر (v2rayN و…) — پشتیبانِ پایدار (هرگز خودکار پاک نمی‌شود)
 // تا اگر mid-session state از بین رفت یا اپ کرش کرد، همچنان بتوانیم برگردانیم.
 fn user_proxy_file() -> PathBuf { app_data_dir().join("user-proxy.json") }
+// مالکیتِ پراکسیِ فعال: اگر کاربر در میانهٔ جلسه پراکسی را عوض کند، هنگامِ قطع
+// نباید snapshot قدیمی را روی تنظیمِ جدیدش بنویسیم.
+fn active_proxy_file() -> PathBuf { app_data_dir().join("active-proxy.json") }
+fn write_active_proxy(hp: &str) {
+    let payload = serde_json::to_vec(&json!({
+        "enable": true,
+        "server": hp,
+        "override": "localhost;127.*;<local>"
+    })).unwrap_or_default();
+    let _ = std::fs::write(active_proxy_file(), payload);
+}
+fn active_proxy_matches_current() -> bool {
+    let Ok(txt) = std::fs::read_to_string(active_proxy_file()) else { return false };
+    let Ok(j) = serde_json::from_str::<Value>(&txt) else { return false };
+    let Some(server) = j["server"].as_str() else { return false };
+    let Some(override_list) = j["override"].as_str() else { return false };
+    let current_enable = proxy_enabled(&reg_query("ProxyEnable"));
+    let current_server = reg_query("ProxyServer");
+    let current_override = reg_query("ProxyOverride");
+    j["enable"].as_bool() == Some(current_enable)
+        && server == current_server.as_str()
+        && override_list == current_override.as_str()
+}
+fn clear_active_proxy_marker() { let _ = std::fs::remove_file(active_proxy_file()); }
 
-fn set_proxy(hp: &str) {
+fn set_proxy(hp: &str) -> bool {
     let en = reg_query("ProxyEnable");
     let sv = reg_query("ProxyServer");
     let ov = reg_query("ProxyOverride");
     // فقط اگر پراکسیِ فعلی یک پراکسیِ واقعیِ کاربر است (نه یک پورتِ محلیِ مردهٔ
     // بازماندهٔ خودِ Shabgard) آن را به‌عنوانِ «قبلی» ذخیره کن. وگرنه فایلِ قبلی
     // (که پراکسیِ واقعیِ کاربر را دارد) دست‌نخورده می‌ماند.
-    let current_is_leftover = sv.starts_with("127.0.0.1:")
-        && sv.rsplit(':').next().and_then(|p| p.parse::<u16>().ok())
-            .map(|p| TcpStream::connect_timeout(&format!("127.0.0.1:{p}").parse().unwrap(),
-                                                Duration::from_millis(400)).is_err())
-            .unwrap_or(false);
+    let current_is_leftover = sv.strip_prefix("127.0.0.1:")
+        .and_then(|p| p.parse::<u16>().ok())
+        .map(|p| {
+            let dead = TcpStream::connect_timeout(
+                &format!("127.0.0.1:{p}").parse().unwrap(),
+                Duration::from_millis(400),
+            ).is_err();
+            dead && (active_proxy_matches_current() || legacy_shabgard_proxy_config(p))
+        })
+        .unwrap_or(false);
     if !current_is_leftover {
         let payload = serde_json::to_vec(&json!({ "enable": en, "server": sv, "override": ov })).unwrap_or_default();
         let _ = std::fs::write(&prev_file(), &payload);
@@ -3398,89 +3713,179 @@ fn set_proxy(hp: &str) {
         if is_real_proxy {
             let _ = std::fs::write(&user_proxy_file(), &payload);
         }
+    } else if let Some(saved) = saved_proxy_state() {
+        // اجرایِ تازه بعد از crash: پراکسیِ قبلی یک loopback مرده است؛ snapshot
+        // قبلی را در حافظه هم نگه دار تا قطعِ همین اتصال آن را دقیق برگرداند.
+        *prev().lock().unwrap() = Some(saved);
+    } else {
+        // پورتِ مرده با marker/config خودِ Shabgard شناسایی شده، اما backup نداریم.
+        // در این حالت پراکسی را هنگام قطع خاموش کن؛ loopback مرده نباید بماند.
+        *prev().lock().unwrap() = Some(("0".to_string(), String::new(), String::new()));
+        log("⚠️ backup پراکسی پیدا نشد؛ پراکسیِ محلیِ مرده پس از قطع خاموش می‌شود");
     }
     reg(&["add", IKEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "1", "/f"]);
     reg(&["add", IKEY, "/v", "ProxyServer", "/d", hp, "/f"]);
     reg(&["add", IKEY, "/v", "ProxyOverride", "/d", "localhost;127.*;<local>", "/f"]);
     refresh_inet();
-    log(format!("پراکسیِ سیستم ست شد: {}", hp));
-}
-fn unset_proxy() {
-    // حالتِ قبلی از حافظه، وگرنه از فایل (اپ ری‌استارت شده یا connect بعد از disconnect)
-    let restored = prev().lock().unwrap().take().or_else(|| {
-        for f in [prev_file(), user_proxy_file()] {
-            if let Ok(txt) = std::fs::read_to_string(&f) {
-                if let Ok(j) = serde_json::from_str::<Value>(&txt) {
-                    let en = j["enable"].as_str().unwrap_or("").to_string();
-                    let sv = j["server"].as_str().unwrap_or("").to_string();
-                    let ov = j["override"].as_str().unwrap_or("").to_string();
-                    if !sv.is_empty() { return Some((en, sv, ov)); }
-                }
+    // Marker را فقط بعد از تأییدِ هر سه مقدار بنویس؛ اگر ثبتِ پراکسی در ویندوز
+    // ناقص ماند، snapshot حافظه هنوز برای برگرداندنِ وضعیت قبلی موجود است.
+    if proxy_enabled(&reg_query("ProxyEnable"))
+        && reg_query("ProxyServer") == hp
+        && reg_query("ProxyOverride") == "localhost;127.*;<local>" {
+        write_active_proxy(hp);
+        log(format!("پراکسیِ سیستم ست شد: {}", hp));
+        true
+    } else {
+        clear_active_proxy_marker();
+        log("⚠️ ویندوز همهٔ مقادیرِ پراکسی را نپذیرفت؛ در حالِ برگرداندنِ وضعیتِ قبلی هستم");
+        // اگر نوشتنِ رجیستری نصفه انجام شد، تا جای ممکن همان لحظه rollback کن.
+        // در صورتِ شکست snapshot در حافظه و روی دیسک باقی می‌ماند تا Repair دوباره تلاش کند.
+        let saved = prev().lock().unwrap().clone();
+        if let Some(state) = saved {
+            if apply_proxy_state(&state) {
+                prev().lock().unwrap().take();
+                log("وضعیتِ قبلیِ پراکسی پس از خطای ثبت بازیابی شد");
+            } else {
+                log("⚠️ rollback خودکارِ پراکسی کامل نشد؛ snapshot برای Repair نگه داشته شد");
             }
         }
-        None
-    });
-    match restored {
-        Some((en, sv, ov)) if !sv.is_empty() && en.contains("0x1") => {
-            // پراکسیِ قبلی را برگردان (v2rayN و… خراب نشود)
-            reg(&["add", IKEY, "/v", "ProxyServer", "/d", &sv, "/f"]);
-            if !ov.is_empty() { reg(&["add", IKEY, "/v", "ProxyOverride", "/d", &ov, "/f"]); }
-            reg(&["add", IKEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "1", "/f"]);
-        }
-        _ => {
-            // ⚠️ بدونِ حالتِ ذخیره‌شده هیچ‌وقت پراکسیِ کاربر را کورکورانه خاموش نکن؛
-            // قبلاً همین کار باعث می‌شد بعد از یک connect/disconnect، پراکسیِ v2rayN
-            // خاموش بماند و کلِ اینترنت قطع شود. فقط پورتِ محلیِ مرده را خاموش کن.
-            let cur = reg_query("ProxyServer");
-            let dead_local = cur.starts_with("127.0.0.1:")
-                && cur.rsplit(':').next().and_then(|p| p.parse::<u16>().ok())
-                    .map(|p| TcpStream::connect_timeout(&format!("127.0.0.1:{p}").parse().unwrap(),
-                                                       Duration::from_millis(400)).is_err())
-                    .unwrap_or(false);
-            if dead_local {
-                reg(&["add", IKEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "0", "/f"]);
-                log("پراکسیِ مردهٔ خودمان خاموش شد (اینترنت برگشت)");
-            }
-        }
+        false
     }
-    // فایل‌های بازیابی را نگه می‌داریم (پشتیبانِ پایدار) تا اگر state از بین رفت
-    // یا اپ کرش کرد همچنان بتوانیم پراکسیِ کاربر را برگردانیم.
+}
+fn proxy_enabled(value: &str) -> bool {
+    matches!(value.trim().split_whitespace().next(), Some("0x1") | Some("1"))
+}
+
+fn read_proxy_state(path: &PathBuf) -> Option<(String, String, String)> {
+    let txt = std::fs::read_to_string(path).ok()?;
+    let j = serde_json::from_str::<Value>(&txt).ok()?;
+    let obj = j.as_object()?;
+    let enable = obj.get("enable")?.as_str()?.to_string();
+    Some((
+        enable,
+        obj.get("server").and_then(Value::as_str).unwrap_or("").to_string(),
+        obj.get("override").and_then(Value::as_str).unwrap_or("").to_string(),
+    ))
+}
+
+fn saved_proxy_state() -> Option<(String, String, String)> {
+    // prev-proxy متعلق به آخرین session است و حتی اگر خالی/غیرفعال باشد authoritative است.
+    // user-proxy فقط fallback برای وقتی است که فایلِ session وجود ندارد یا خراب شده.
+    read_proxy_state(&prev_file()).or_else(|| read_proxy_state(&user_proxy_file()))
+}
+
+fn apply_proxy_state(state: &(String, String, String)) -> bool {
+    let (en, sv, ov) = state;
+    let mut ok = true;
+    if sv.is_empty() {
+        if !reg_query("ProxyServer").is_empty() {
+            ok &= reg_checked(&["delete", IKEY, "/v", "ProxyServer", "/f"]);
+        }
+    } else {
+        ok &= reg_checked(&["add", IKEY, "/v", "ProxyServer", "/t", "REG_SZ", "/d", sv, "/f"]);
+    }
+    if ov.is_empty() {
+        if !reg_query("ProxyOverride").is_empty() {
+            ok &= reg_checked(&["delete", IKEY, "/v", "ProxyOverride", "/f"]);
+        }
+    } else {
+        ok &= reg_checked(&["add", IKEY, "/v", "ProxyOverride", "/t", "REG_SZ", "/d", ov, "/f"]);
+    }
+    ok &= reg_checked(&["add", IKEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", if proxy_enabled(en) { "1" } else { "0" }, "/f"]);
+    if !ok { return false; }
+    refresh_inet();
+    let actual_server = reg_query("ProxyServer");
+    let actual_override = reg_query("ProxyOverride");
+    let server_ok = if sv.is_empty() { actual_server.is_empty() } else { actual_server.as_str() == sv.as_str() };
+    let override_ok = if ov.is_empty() { actual_override.is_empty() } else { actual_override.as_str() == ov.as_str() };
+    proxy_enabled(&reg_query("ProxyEnable")) == proxy_enabled(en) && server_ok && override_ok
+}
+
+fn unset_proxy() {
+    // اگر کاربر بعد از اتصال، پراکسی یا استثناها را دستی عوض کرده باشد، snapshot
+    // شبگرد نباید تنظیمِ جدید را overwrite کند.
+    if active_proxy_file().exists() && !active_proxy_matches_current() {
+        prev().lock().unwrap().take();
+        clear_active_proxy_marker();
+        refresh_inet();
+        log("پراکسیِ فعلی با پراکسیِ شبگرد فرق دارد؛ تنظیمِ جدیدِ کاربر دست‌نخورده ماند");
+        return;
+    }
+    // Snapshot حافظه فقط متعلق به پراکسی‌ای است که همین اجرای شبگرد تغییر داده است.
+    if let Some(state) = prev().lock().unwrap().take() {
+        if apply_proxy_state(&state) {
+            clear_active_proxy_marker();
+            log(if proxy_enabled(&state.0) && !state.1.is_empty() {
+                "پراکسیِ قبلی برگردانده شد"
+            } else {
+                "وضعیتِ قبلیِ پراکسی (خاموش/بدون سرور) برگردانده شد"
+            });
+        } else {
+            log("⚠️ ویندوز اجازهٔ بازیابیِ کاملِ پراکسی را نداد؛ marker برای تلاشِ بعدی نگه داشته شد");
+        }
+        return;
+    }
+
+    // بدون markerِ مالکیت، نمی‌توان فهمیدِ loopback متعلق به شبگرد است یا
+    // ابزار دیگری؛ بنابراین هیچ backup قدیمی را روی پراکسیِ فعلی اعمال نکن.
     refresh_inet();
 }
 
-// اگر اجرای قبلی کرش کرد و پراکسی را روی پورتِ مرده رها کرد، همین‌جا برش گردان.
-// (نشانه: فایلِ prev-proxy.json مانده و پراکسیِ فعلی به یک پورتِ محلیِ بسته اشاره دارد.)
-fn restore_proxy_if_stale() {
-    // پشتیبانِ پایدار را هم در نظر بگیر (حتی اگر prev-proxy.json نباشد)
-    let saved = [prev_file(), user_proxy_file()].iter()
-        .find_map(|f| std::fs::read_to_string(f).ok()
-            .and_then(|t| serde_json::from_str::<Value>(&t).ok()));
-    let cur = reg_query("ProxyServer");
-    let cur_on = reg_query("ProxyEnable").contains("0x1");
-    let dead_local = cur_on && cur.starts_with("127.0.0.1:")
-        && cur.rsplit(':').next().and_then(|p| p.parse::<u16>().ok())
-            .map(|p| TcpStream::connect_timeout(&format!("127.0.0.1:{p}").parse().unwrap(),
-                                                Duration::from_millis(400)).is_err())
-            .unwrap_or(false);
-    if !dead_local { return; }
-    // پراکسیِ فعلی محلی و مرده است → برگردان یا خاموش کن
-    if let Some(j) = saved {
-        let en = j["enable"].as_str().unwrap_or("");
-        let sv = j["server"].as_str().unwrap_or("");
-        let ov = j["override"].as_str().unwrap_or("");
-        if !sv.is_empty() && en.contains("0x1") {
-            reg(&["add", IKEY, "/v", "ProxyServer", "/d", sv, "/f"]);
-            if !ov.is_empty() { reg(&["add", IKEY, "/v", "ProxyOverride", "/d", ov, "/f"]); }
-            reg(&["add", IKEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "1", "/f"]);
-            log("پراکسیِ قبلی بعد از بسته‌شدنِ ناگهانی برگردانده شد");
-            refresh_inet();
-            return;
-        }
+// پشتیبانیِ مهاجرت از نسخه‌های قبلی که markerِ مالکیت نداشتند:
+// فقط وقتی فایلِ کانفیگِ موقتِ خودِ شبگرد دقیقاً همین پورت را نشان دهد، پراکسیِ مرده را legacy می‌دانیم.
+fn legacy_shabgard_proxy_config(port: u16) -> bool {
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return false };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !name.starts_with("shabgard_") || !name.ends_with(".json")
+            || name.starts_with("shabgard_tun_") || name.starts_with("shabgard_chain_")
+            || name.starts_with("shabgard_test_") || name.starts_with("shabgard_sb_test_") { continue; }
+        let Ok(bytes) = std::fs::read(entry.path()) else { continue };
+        let Ok(cfg) = serde_json::from_slice::<Value>(&bytes) else { continue };
+        if cfg["inbounds"].as_array().map(|ins| ins.iter().any(|inb|
+            inb["port"].as_u64() == Some(port as u64)
+                || inb["listen_port"].as_u64() == Some(port as u64)
+        )).unwrap_or(false) { return true; }
     }
-    // هیچ پشتیبانی نیست → خاموش کن تا اینترنت برگردد
-    reg(&["add", IKEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "0", "/f"]);
-    log("پراکسیِ مرده‌ی بازمانده از اجرای قبلی خاموش شد (اینترنت برگشت)");
+    false
+}
+
+// اگر اجرای قبلی کرش کرد و پراکسی را روی پورتِ مرده رها کرد، آن را به snapshot قبلی برگردان.
+fn restore_proxy_if_stale() -> bool {
+    // marker برای نسخه‌های جدید؛ هر loopback دیگری ممکن است متعلق به v2rayN یا ابزار دیگر باشد.
+    let has_marker = active_proxy_file().exists();
+    if has_marker && !active_proxy_matches_current() {
+        clear_active_proxy_marker();
+        return true;
+    }
+    let cur = reg_query("ProxyServer");
+    let cur_on = proxy_enabled(&reg_query("ProxyEnable"));
+    let port = cur.strip_prefix("127.0.0.1:").and_then(|p| p.parse::<u16>().ok());
+    let dead_local = cur_on && port.map(|p|
+        TcpStream::connect_timeout(&format!("127.0.0.1:{p}").parse().unwrap(),
+                                   Duration::from_millis(400)).is_err()
+    ).unwrap_or(false);
+    if !dead_local { return true; }
+    // بدون marker فقط فایلِ config باقی‌مانده از نسخه‌های قدیمی اجازهٔ بازیابی می‌دهد.
+    if !has_marker && !port.map(legacy_shabgard_proxy_config).unwrap_or(false) { return true; }
+    if let Some(saved) = saved_proxy_state() {
+        if !apply_proxy_state(&saved) {
+            log("⚠️ بازیابیِ پراکسی شکست خورد؛ marker برای تلاشِ بعدی نگه داشته شد");
+            return false;
+        }
+        clear_active_proxy_marker();
+        log("پراکسی و استثناهای قبلی بعد از بسته‌شدنِ ناگهانی برگردانده شد");
+        return true;
+    }
+    // هیچ snapshotی نیست → فقط loopback مرده را خاموش کن.
+    if !reg_checked(&["add", IKEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "0", "/f"]) {
+        log("⚠️ خاموش‌کردنِ پراکسیِ محلیِ مرده در رجیستری شکست خورد");
+        return false;
+    }
     refresh_inet();
+    clear_active_proxy_marker();
+    log("پراکسیِ محلیِ مردهٔ بازمانده خاموش شد (اینترنت آزاد شد)");
+    true
 }
 
 // ---------- اتصال / قطع ----------
@@ -3495,10 +3900,9 @@ pub fn connect_via(link: &str, fragment: bool, bypass_iran: bool, carrier: Optio
     let my_gen = cur_gen();   // اگر کاربر کنسل بزند، این کهنه می‌شود و ما برمی‌گردیم
     // hy2/tuic (QUIC/UDP) را xray نمی‌فهمد → با sing-box به‌عنوانِ پراکسیِ محلی (بدونِ ادمین) بالا می‌آوریم
     let is_wg = is_wireguard(link);
-    // insecure/گواهیِ نامعتبر → sing-box (xray v26 دیگر allowInsecure را نمی‌پذیرد)
     let singbox_only = needs_singbox(link);
-    if !is_wg && !is_singbox_only(link) && singbox_only {
-        log("این کانفیگ allowInsecure دارد — xray v26 از ۲۰۲۶ ردش می‌کند؛ با sing-box وصل می‌شوم");
+    if link_wants_insecure(link) {
+        log("⚠️ این لینک درخواستِ خاموش‌کردنِ بررسیِ گواهی TLS دارد؛ برای امنیت نادیده گرفته شد. سرور باید گواهی معتبر داشته باشد.");
     }
     // در لاگ بنویس چه بهینه‌سازی‌هایی فعال است (برای اینکه کاربر مطمئن شود واقعاً اعمال شده)
     // mux فقط اگر کاربر خواسته باشد؛ و نه در Vision (Xray اجازه نمی‌دهد) و نه در sing-box-only
@@ -3586,7 +3990,17 @@ pub fn connect_via(link: &str, fragment: bool, bypass_iran: bool, carrier: Optio
         log("⛔ این سرور از داخل تونل جواب نداد — پراکسیِ سیستم دست‌نخورده ماند (اینترنتت قطع نشد)");
         return Err("این سرور جواب نداد — سرور دیگری را امتحان کن".into());
     }
-    set_proxy(&format!("127.0.0.1:{port}"));
+    if !probe_volume(Some(port)) {
+        let mut c = child; let _ = c.kill();
+        let _ = std::fs::remove_file(&tmp);
+        log("⛔ تونل وصل می‌شود ولی داده رد نمی‌کند (گیرکردنِ حجمی) — پراکسیِ سیستم دست‌نخورده ماند");
+        return Err("این سرور روی اینترنتِ تو داده رد نمی‌کند — سرور دیگری را امتحان کن".into());
+    }
+    if !set_proxy(&format!("127.0.0.1:{port}")) {
+        let mut c = child; let _ = c.kill(); let _ = c.wait();
+        let _ = std::fs::remove_file(&tmp);
+        return Err("ویندوز نتوانست پراکسیِ شبگرد را فعال کند؛ وضعیتِ قبلی بازیابی شد".into());
+    }
     log(format!("✅ متصل شد (پراکسیِ سیستم روی {})", port));
     caps::note(link, frag_used, true);   // این حالت برای همین کانفیگ کار کرد
     let gen = {
@@ -3598,7 +4012,7 @@ pub fn connect_via(link: &str, fragment: bool, bypass_iran: bool, carrier: Optio
         gme.gen
     };
     std::thread::spawn(move || watchdog(gen)); // Kill Switch / اتصالِ مجدد
-    verify_async(port, my_gen);
+    verify_async(port, gen); // از نسلِ واقعیِ نشست استفاده کن؛ my_gen با ثبت اتصال منقضی شده است.
     Ok(())
 }
 
@@ -3657,7 +4071,7 @@ pub fn disconnect() {
     gme.gen += 1; // watchdog را متوقف کن (تا بعد از قطع، دوباره وصل نکند)
     let sb = gme.sb.take();
     let stop = gme.stop.take();
-    if let Some(mut c) = gme.child.take() { let _ = c.kill(); }
+    if let Some(mut c) = gme.child.take() { let _ = c.kill(); let _ = c.wait(); }
     if let Some(p) = gme.cfg.take() { let _ = std::fs::remove_file(p); }
     if let Some(p) = gme.chain_cfg.take() { let _ = std::fs::remove_file(p); }
     gme.connected = false; gme.link = None; gme.port = 0; gme.mport = 0;
@@ -3957,9 +4371,15 @@ fn wg_config_with_carrier(ep: Value, port: u16, carrier: Option<&str>, apps: &[S
         route["find_process"] = json!(true);
         route["rules"] = json!(app_rules);
     }
+    route["default_domain_resolver"] = json!({ "server": "bootstrap-dns" });
     Some(json!({
         "log": { "level": "info", "timestamp": true, "output": access_log_path().to_string_lossy() },
-        "dns": { "servers": [ { "tag": "l", "type": "local" } ], "final": "l" },
+        "dns": { "servers": [
+            { "tag": "bootstrap-dns", "type": "https", "server": "1.1.1.1",
+              "server_port": 443, "path": "/dns-query",
+              "tls": { "enabled": true, "server_name": "cloudflare-dns.com" }, "detour": "direct" },
+            { "tag": "l", "type": "local" }
+        ], "final": "l" },
         "inbounds": [{ "type": "mixed", "tag": "in", "listen": "127.0.0.1", "listen_port": port }],
         "endpoints": [ ep ],
         "outbounds": outs,
@@ -4159,7 +4579,12 @@ fn build_gool_config(port: u16, outer: &Value, inner: &Value) -> Option<Value> {
     let inner_addr = mk_addr(inner)?;
     Some(json!({
         "log": { "level": "info", "timestamp": true, "output": access_log_path().to_string_lossy() },
-        "dns": { "servers": [ { "tag": "l", "type": "local" } ], "final": "l" },
+        "dns": { "servers": [
+            { "tag": "bootstrap-dns", "type": "https", "server": "1.1.1.1",
+              "server_port": 443, "path": "/dns-query",
+              "tls": { "enabled": true, "server_name": "cloudflare-dns.com" }, "detour": "direct" },
+            { "tag": "l", "type": "local" }
+        ], "final": "l" },
         "inbounds": [{ "type": "mixed", "tag": "in", "listen": "127.0.0.1", "listen_port": port }],
         "endpoints": [
             { "type": "wireguard", "tag": "warp1", "address": outer_addr,
@@ -4169,7 +4594,7 @@ fn build_gool_config(port: u16, outer: &Value, inner: &Value) -> Option<Value> {
               "private_key": inner["private_key"].clone(), "mtu": 1180, "peers": [ inner_peer ] }
         ],
         "outbounds": [{ "type": "direct", "tag": "direct" }],
-        "route": { "final": "warp2", "default_domain_resolver": { "server": "l" } }
+        "route": { "final": "warp2", "default_domain_resolver": { "server": "bootstrap-dns" } }
     }))
 }
 
@@ -4209,7 +4634,11 @@ pub fn connect_gool() -> Result<(), String> {
         let mut c = child; let _ = c.kill();
         return Err("gool جواب نداد — اول endpoint را اسکن کن".into());
     }
-    set_proxy(&format!("127.0.0.1:{port}"));
+    if !set_proxy(&format!("127.0.0.1:{port}")) {
+        let mut c = child; let _ = c.kill(); let _ = c.wait();
+        let _ = std::fs::remove_file(&tmp);
+        return Err("ویندوز نتوانست پراکسیِ شبگرد را فعال کند؛ وضعیتِ قبلی بازیابی شد".into());
+    }
     let gen = {
         let mut g = eng().lock().unwrap();
         g.gen += 1;
@@ -4255,7 +4684,11 @@ pub fn connect_warp(carrier: Option<String>) -> Result<(), String> {
         return Err(if carrier.is_some() { "WARP از داخلِ این سرور هم جواب نداد — سرورِ دیگری را امتحان کن".into() }
                    else { "WARP جواب نداد (UDP روی نتت بسته است) — یک سرور انتخاب کن تا WARP از داخلِ آن رد شود".to_string() });
     }
-    set_proxy(&format!("127.0.0.1:{port}"));
+    if !set_proxy(&format!("127.0.0.1:{port}")) {
+        let mut c = child; let _ = c.kill(); let _ = c.wait();
+        let _ = std::fs::remove_file(&tmp);
+        return Err("ویندوز نتوانست پراکسیِ شبگرد را فعال کند؛ وضعیتِ قبلی بازیابی شد".into());
+    }
     let gen = {
         let mut g = eng().lock().unwrap();
         g.gen += 1;
@@ -4314,7 +4747,15 @@ fn build_vpeen_tun_config(vport: u16, bypass_iran: bool) -> Value {
         "log": { "level": "info", "timestamp": true, "output": access_log_path().to_string_lossy() },
         "dns": {
             "servers": [
-                { "tag": "proxy-dns", "type": "https", "server": "1.1.1.1", "detour": "proxy" },
+                // Bootstrap فقط برای resolve کردنِ hostname سرورِ VPN است؛ مستقیم به IP وصل می‌شود
+                // تا DNS مسمومِ اپراتور، خودِ اتصالِ تونل را از ابتدا خراب نکند.
+                { "tag": "bootstrap-dns", "type": "https", "server": "1.1.1.1",
+                  "server_port": 443, "path": "/dns-query",
+                  "tls": { "enabled": true, "server_name": "cloudflare-dns.com" }, "detour": "direct" },
+                // DNS سایت‌های کاربر از داخلِ تونل می‌رود؛ به bootstrap متکی نیست.
+                { "tag": "proxy-dns", "type": "https", "server": "1.1.1.1",
+                  "server_port": 443, "path": "/dns-query",
+                  "tls": { "enabled": true, "server_name": "cloudflare-dns.com" }, "detour": "proxy" },
                 { "tag": "local-dns", "type": "local" }
             ],
             "rules": dns_rules, "final": "proxy-dns", "strategy": "prefer_ipv4"
@@ -4331,7 +4772,7 @@ fn build_vpeen_tun_config(vport: u16, bypass_iran: bool) -> Value {
         "route": {
             "auto_detect_interface": true, "final": "proxy",
             "find_process": true,
-            "default_domain_resolver": { "server": "local-dns" },
+            "default_domain_resolver": { "server": "bootstrap-dns" },
             "rules": rules
         }
     })
@@ -4450,7 +4891,10 @@ pub fn connect_vpeen(region: Option<String>, mode: String) -> Result<(), String>
         }
         return Ok(());
     }
-    set_proxy(&format!("127.0.0.1:{port}"));
+    if !set_proxy(&format!("127.0.0.1:{port}")) {
+        vpeen::stop();
+        return Err("ویندوز نتوانست پراکسیِ شبگرد را فعال کند؛ وضعیتِ قبلی بازیابی شد".into());
+    }
     let gen = {
         let mut g = eng().lock().unwrap();
         g.gen += 1;
@@ -4712,41 +5156,82 @@ pub fn usage() -> (u64, u64) {
 // برای هر جلسه‌ی قبلی پرچمِ توقف می‌گذاریم تا اگر رَپرِ گیم‌بوستش هنوز زنده است،
 // تنظیماتِ سیستم را برگرداند و خودش ببندد؛ و فایل‌های کانفیگِ یتیم را پاک می‌کنیم.
 pub fn cleanup_stale() {
-    restore_proxy_if_stale();   // اگر اجرای قبلی کرش کرد، اینترنت را برگردان
+    restore_proxy_if_stale();
+    preserve_legacy_gameboost_states();
     let me = std::process::id();
     let tmp = std::env::temp_dir();
     let Ok(rd) = std::fs::read_dir(&tmp) else { return };
-    let mut n = 0;
+    let mut stop_flags: Vec<PathBuf> = Vec::new();
+    let mut stale_files: Vec<PathBuf> = Vec::new();
+    let mut sessions = 0usize;
+
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        // پرچمِ توقفِ جلسه‌های قبلی → رَپرِ زنده‌ی احتمالی revert می‌کند و می‌بندد
-        if let Some(rest) = name.strip_prefix("shabgard_boost_") {
-            if let Some(pid) = rest.split('.').next().and_then(|s| s.parse::<u32>().ok()) {
+        // Wrapperهای Game Boost و TUN خارج از پروسهٔ اصلی اجرا می‌شوند؛
+        // بعد از crash باید StopFlag بگیرند تا خودشان sing-box و Wintun را جمع کنند.
+        if name.starts_with("shabgard_boost_") && name.ends_with(".ps1") {
+            if let Some(pid) = name.strip_prefix("shabgard_boost_")
+                .and_then(|v| v.strip_suffix(".ps1"))
+                .and_then(|v| v.parse::<u32>().ok()) {
                 if pid != me {
-                    let _ = std::fs::write(tmp.join(format!("shabgard_stop_{pid}.flag")), b"stop");
-                    n += 1;
+                    let flag = tmp.join(format!("shabgard_stop_{pid}.flag"));
+                    let _ = std::fs::write(&flag, b"stop");
+                    stop_flags.push(flag);
+                    sessions += 1;
+                }
+            }
+        } else if name.starts_with("shabgard_tun_") && (name.ends_with(".ps1") || name.ends_with(".json")) {
+            if let Some(pid) = name.strip_prefix("shabgard_tun_")
+                .and_then(|v| v.split('.').next())
+                .and_then(|v| v.parse::<u32>().ok()) {
+                if pid != me {
+                    let flag = tmp.join(format!("shabgard_tunstop_{pid}.flag"));
+                    if !flag.exists() { let _ = std::fs::write(&flag, b"stop"); }
+                    if !stop_flags.iter().any(|existing| existing == &flag) {
+                        stop_flags.push(flag);
+                        sessions += 1;
+                    }
                 }
             }
         }
-        // کانفیگ‌های موقتِ یتیمِ جلسه‌های قبلی (sbmulti_* = کانفیگِ موتورِ تستِ مشترک)
-        if (name.starts_with("shabgard_") || name.starts_with("sbtest_") || name.starts_with("sbmulti_")) && (name.ends_with(".json") || name.ends_with(".ps1")) {
-            let keep = name.contains(&me.to_string());
-            if !keep { let _ = std::fs::remove_file(e.path()); }
-        }
-    }
-    // پرچم‌های stop جلسه‌های قبلی هم پاک شوند
-    for e in std::fs::read_dir(&tmp).into_iter().flatten().flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
-        if name.starts_with("shabgard_stop_") && name.ends_with(".flag") && !name.contains(&me.to_string()) {
-            let _ = std::fs::remove_file(e.path());
-        }
-    }
-    if n > 0 { log(format!("پاک‌سازیِ {} جلسه‌ی ناتمامِ قبلی (بوستِ سیستم برگردانده شد)", n)); }
-}
 
+        // فایل‌های موقتِ جلسه‌های قدیمی را بعد از توقف wrapper پاک می‌کنیم.
+        if (name.starts_with("shabgard_") || name.starts_with("sbtest_") || name.starts_with("sbmulti_"))
+            && (name.ends_with(".json") || name.ends_with(".ps1")) {
+            let is_recovery_state = name.starts_with("shabgard_boost_") && name.ends_with(".state.json");
+            let keep = name.contains(&me.to_string()) || is_recovery_state;
+            if !keep { stale_files.push(e.path()); }
+        }
+    }
+
+    // تا ۱۲ ثانیه به wrapper فرصت بده؛ StopFlag را خودش پس از teardown حذف می‌کند.
+    for _ in 0..48 {
+        if stop_flags.iter().all(|p| !p.exists()) { break; }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+
+    for path in stale_files {
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        // اگر wrapper هنوز StopFlag را برنداشته، فایل‌های لازم برای خروجش را نگه دار.
+        let pending_flag = if let Some(pid) = name.strip_prefix("shabgard_boost_")
+            .and_then(|v| v.split('.').next()).and_then(|v| v.parse::<u32>().ok()) {
+            let flag = tmp.join(format!("shabgard_stop_{pid}.flag"));
+            flag.exists()
+        } else if let Some(pid) = name.strip_prefix("shabgard_tun_")
+            .and_then(|v| v.split('.').next()).and_then(|v| v.parse::<u32>().ok()) {
+            let flag = tmp.join(format!("shabgard_tunstop_{pid}.flag"));
+            flag.exists()
+        } else { false };
+        if !pending_flag { let _ = std::fs::remove_file(path); }
+    }
+
+    if sessions > 0 {
+        log(format!("🧹 {} جلسهٔ قبلیِ TUN/Game Boost برای خروجِ تمیز علامت‌گذاری شد", sessions));
+    }
+}
 // ── پاک‌سازیِ کاملِ داده‌های محلی (دکمهٔ «حریم خصوصی» در تنظیمات) ─────────────
-// همهٔ رَدهای روی دیسک را حذف می‌کند تا کاربر بتواند با یک کلیک ثابت کند که
-// هیچ سابقه‌ای از فعالیتش باقی نمی‌ماند. اتصالِ فعال دست نمی‌خورد.
+// لاگِ فعالیت و فایل‌های موقت را پاک می‌کند؛ فایلِ rollback سیستم را عمداً نگه می‌دارد
+// تا پاک‌سازیِ حریم خصوصی باعث جا ماندنِ تنظیماتِ Game Boost نشود. اتصالِ فعال دست نمی‌خورد.
 // خروجی: (تعدادِ فایلِ پاک‌شده، حجمِ آزادشده به بایت)
 pub fn wipe_privacy_data() -> (u32, u64) {
     let mut files = 0u32;
@@ -4775,7 +5260,8 @@ pub fn wipe_privacy_data() -> (u32, u64) {
     if let Ok(rd) = std::fs::read_dir(&tmp) {
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
-            let ours_tmp = (name.starts_with("shabgard_") && name.ends_with(".json"))
+            let is_boost_recovery = name.starts_with("shabgard_boost_") && name.ends_with(".state.json");
+            let ours_tmp = ((name.starts_with("shabgard_") && name.ends_with(".json")) && !is_boost_recovery)
                 || name.starts_with("sbtest_")
                 || name.starts_with("sbmulti_")
                 || name.starts_with("wscan_");
@@ -4811,9 +5297,10 @@ mod tests {
     fn config_engine_matches_v2rayn_baseline() {
         for link in [VLESS_REALITY, VLESS_WS_TLS, TROJAN_TCP, SS] {
             let c = build(link, false);
-            assert_eq!(c["dns"]["servers"][0], "localhost");
+            assert_eq!(c["dns"]["servers"][0], "https+local://1.1.1.1/dns-query");
             let so = &c["outbounds"][0]["streamSettings"]["sockopt"];
             assert_eq!(so["tcpNoDelay"], true);
+            assert_eq!(so["domainStrategy"], "UseIPv4");
             assert!(so.get("tcpFastOpen").is_none(), "tcpFastOpen نباید باشد");
             assert!(so.get("happyEyeballs").is_none(), "happyEyeballs نباید باشد");
             assert_eq!(c["inbounds"][0]["sniffing"]["routeOnly"], true);
@@ -4821,6 +5308,35 @@ mod tests {
             assert!(c["outbounds"][0]["streamSettings"].get("finalmask").is_none());
             assert_eq!(c["outbounds"][0]["tag"], "proxy");
         }
+    }
+
+    #[test]
+    fn tun_dns_uses_direct_bootstrap_and_tunneled_user_dns() {
+        let c = build_tun_config_apps(VLESS_REALITY, false, false, &[], 0).expect("tun config built");
+        assert_eq!(c["dns"]["servers"][0]["tag"], "bootstrap-dns");
+        assert_eq!(c["dns"]["servers"][0]["server"], "1.1.1.1");
+        assert_eq!(c["dns"]["servers"][0]["detour"], "direct");
+        assert_eq!(c["dns"]["servers"][1]["tag"], "proxy-dns");
+        assert_eq!(c["dns"]["servers"][1]["detour"], "proxy");
+        assert_eq!(c["dns"]["final"], "proxy-dns");
+        assert_eq!(c["route"]["default_domain_resolver"]["server"], "bootstrap-dns");
+        assert_eq!(c["inbounds"][0]["mtu"], 1400);
+    }
+
+    #[test]
+    fn imported_insecure_flags_never_disable_tls_verification() {
+        let vless = "vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443?security=tls&sni=example.com&insecure=1#tls";
+        let cfg = build(vless, false);
+        assert!(cfg["outbounds"][0]["streamSettings"]["tlsSettings"].get("allowInsecure").is_none());
+        assert!(!needs_singbox(vless));
+
+        let anytls = "anytls://pass@203.0.113.17:443?sni=example.net&insecure=1#anytls";
+        let outbound = singbox_outbound(anytls).expect("anytls outbound");
+        assert!(outbound["tls"].get("insecure").is_none());
+
+        let hy2 = "hysteria2://pass@203.0.113.14:443?sni=example.net&allow_insecure=1#hy2";
+        let outbound = singbox_outbound(hy2).expect("hy2 outbound");
+        assert!(outbound["tls"].get("insecure").is_none());
     }
 
     #[test]

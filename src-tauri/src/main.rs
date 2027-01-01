@@ -176,10 +176,16 @@ fn get_log() -> Vec<String> {
     engine::get_log()
 }
 
-// حریم خصوصی: همهٔ ردهای محلی (لاگِ فعالیت، کانفیگ‌های موقت، وضعیت پراکسی) پاک شود
+// حریم خصوصی: لاگ و فایل‌های موقت پاک شوند؛ rollback ضروریِ سیستم نگه داشته شود
 #[tauri::command]
 fn wipe_privacy() -> (u32, u64) {
     engine::wipe_privacy_data()
+}
+
+#[tauri::command]
+async fn repair_network(deep: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || engine::repair_network(deep))
+        .await.map_err(|e| e.to_string())?
 }
 
 // ── آپدیتِ خودکار ──
@@ -709,7 +715,7 @@ fn main() {
         })
                     .invoke_handler(tauri::generate_handler![
                 opts_state,
-                            list_servers, cores_status, install_cores, test_all, take_failover, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_vpeen, vpeen_locations, vpeen_ping, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, list_apps, check_update, update_notes, install_update, get_app_version, detect_net, exit_info, analyze_net
+                            list_servers, cores_status, install_cores, test_all, take_failover, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_vpeen, vpeen_locations, vpeen_ping, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, repair_network, list_apps, check_update, update_notes, install_update, get_app_version, detect_net, exit_info, analyze_net
         ])
         .run(tauri::generate_context!())
         .expect("error running shabgard");

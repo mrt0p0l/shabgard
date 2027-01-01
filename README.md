@@ -4,7 +4,7 @@
 
 کلاینتِ ضدِ سانسورِ ویندوزی — سریع، سبک، بدونِ حسابِ کاربری.
 
-شبگرد یک اپِ متن‌باز برای دورزدنِ فیلترینگ است: کانفیگ‌های آماده از منابعِ عمومی می‌گیرد، تست می‌کند، و با یک کلیک وصل می‌شود. بدون ثبت‌نام، بدون آنالیتیکس، بدون ارسالِ هیچ داده‌ای به هیچ سروری.
+شبگرد یک اپِ متن‌باز برای دورزدنِ فیلترینگ است: کانفیگ‌های آماده از منابعِ عمومی می‌گیرد، تست می‌کند، و با یک کلیک وصل می‌شود. بدون حسابِ کاربری و آنالیتیکس؛ برای فهرست کانفیگ، تست اتصال/سرعت و اطلاعات IP به سرویس‌های بیرونی درخواست می‌فرستد (جزئیات در بخش حریم خصوصی).
 
 ![شبگرد — بنر تبلیغاتی تم لینیر](assets/banner-linear.png)
 
@@ -26,12 +26,14 @@
 - **Cloudflare WARP داخلی:** ثبت‌نام خودکار + اسکنر endpoint + gool (WARP دولایه) — همه مجانی
 - **پرفراپ:** کنترل هر برنامه — از تونل برود، مستقیم، یا بلاک (برنامه‌های Store هم پشتیبانی می‌شوند)
 - **موتور تست سریع:** همه‌ی سرورها در یک پروسه مشترک — ده‌ها برابر سریع‌تر از روش سنتی
+- **تأییدِ ترافیک واقعی:** قبل از تغییر پراکسی، ۶۴KiB داده از تونل عبور می‌کند؛ صرفِ بازشدن پورت به معنی اتصال سالم نیست
+- **TLS امن:** پرچم‌های `allowInsecure` و `insecure=1` از کانفیگ‌های واردشده نمی‌توانند بررسی گواهی را خاموش کنند
 - **کش هوشمند:** کانفیگ‌های مرده فراموش می‌شوند، زنده‌ها اول لیست می‌آیند
 - **مصرفِ سقف‌دار:** تستِ پس‌زمینه بدونِ هیچ دانلود؛ هر «تستِ همه» حداکثر ۳۲MB (بقیه فقط پینگ) — مناسبِ سیم‌کارت
 - **ضدِ DPI خودآموز:** هر کانفیگ یادش می‌ماند با Fragment وصل می‌شود یا نه؛ کانفیگِ ناسازگار خودکار بدونِ Fragment وصل می‌شود
 - **VPeeN (رایگان):** تبِ جدا برای شبکهٔ رایگانِ VeePN — بدونِ اکانت و ثبت‌نام، سرور و کلید خودکار
 - **بلک‌اوت:** رله شخصی از مسیر Google + Cloudflare برای وقتی اینترنت تقریباً قطع است
-- **حریم خصوصی:** دکمه «پاک‌کردن داده‌های من» + لاگ با سقف ۵ مگ + هیچ ردی بیرون نمی‌ماند
+- **حریم خصوصی:** بدون حساب و آنالیتیکس؛ پاک‌سازیِ لاگِ فعالیت و فایل‌های موقت از داخل برنامه
 - **آپدیت خودکار** + دانلود هسته‌ها موقع نصب
 
 ## 📥 نصب
@@ -40,11 +42,15 @@
 2. نصب کن (هسته‌های xray/sing-box موقع نصب خودکار دانلود می‌شوند)
 3. تمام — دکمه را بزن
 
+## 🛠 عیب‌یابی اینترنت
+
+دکمهٔ «تعمیر اینترنت» اتصال شبگرد را می‌بندد، پراکسی را فقط در صورتِ تطابق با پراکسیِ ثبت‌شدهٔ خودِ شبگرد بازیابی می‌کند و DNS را تازه‌سازی می‌کند. اگر Game Boost ناقص مانده باشد، برای برگرداندن snapshot ذخیره‌شده دسترسی ادمین می‌گیرد. «ریست کامل شبکه» اختیاری است و Winsock/TCP-IP را بازنشانی می‌کند؛ ممکن است تنظیمات IP ثابت یا دستی تغییر کند و ری‌استارت لازم شود.
+
 ## 🔒 حریم خصوصی
 
-- **هیچ اطلاعاتی برای هیچ سروری ارسال نمی‌شود** — بدون حساب، بدون آنالیتیکس
-- تنها ترافیک شبکه: گرفتن لیست کانفیگ از منابع عمومی + تست سرعت/پینگ
-- کل سورس باز است؛ خودت می‌توانی چک کنی
+شبگرد حساب کاربری یا آنالیتیکس ندارد، اما برای کارکردش به سرویس‌های بیرونی وصل می‌شود: دریافت فهرست کانفیگ از منابع عمومی و GitHub/CDN، تست سرعت از Cloudflare، و بررسی IP/ISP/کشور از سرویس‌هایی مانند `api.ip.sb` و `ip-api.com`. این سرویس‌ها می‌توانند IP عمومی و فرادادهٔ درخواست را ببینند. لاگ فعالیتِ سایت‌ها به‌صورت محلی نگه‌داری می‌شود و دکمهٔ پاک‌سازی آن و فایل‌های موقت را حذف می‌کند. خودِ ترافیک VPN نیز از سرور انتخابی عبور می‌کند.
+
+کل سورس باز است؛ خودت می‌توانی چک کنی.
 
 ## 🛠 ساخت از سورس
 
@@ -69,7 +75,7 @@ npm run tauri build
 
 Windows anti-censorship client — fast, lightweight, no account needed.
 
-Shabgard fetches configs from public sources, tests them, and connects with one click. No signup, no analytics, nothing sent to any server.
+Shabgard fetches public configs, tests them, and connects with one click. It has no account system or analytics.
 
 ## Features
 
@@ -78,19 +84,27 @@ Shabgard fetches configs from public sources, tests them, and connects with one 
 - **Built-in Cloudflare WARP:** auto-registration + endpoint scanner + gool (WARP-in-WARP)
 - **Proxifier-style routing:** per-app tunnel/direct/block (Store apps supported)
 - **Fast test engine:** all servers in one shared process — orders of magnitude faster
+- **Real traffic verification:** 64 KiB must pass through the tunnel before the system proxy is changed; an open local port alone is not treated as a healthy connection
+- **TLS safety:** imported `allowInsecure` / `insecure=1` flags cannot silently disable certificate verification
 - **Smart cache:** dead configs are forgotten, alive ones float to the top
 - **VPeeN (free):** a separate tab for the free VeePN network — no account, no sign-up, servers and keys fetched automatically
 - **Blackout relay:** personal relay via Google + Cloudflare when the internet is nearly shut down
-- **Privacy:** "Wipe my data" button, 5MB log cap, zero traces left behind
+- **Privacy:** no account or analytics; in-app cleanup for local activity logs and temporary files
 - **Auto-update** + cores downloaded at install time
 
 ## Install
 
 Grab the latest setup from [Releases](../../releases), install, done. Cores (xray/sing-box) download during setup automatically.
 
+## Internet troubleshooting
+
+The Repair button disconnects Shabgard, restores the system proxy only when it still matches Shabgard's recorded settings, and refreshes DNS. If Game Boost left system changes behind, it requests elevation to restore the saved rollback snapshot. Full network reset is optional; it resets Winsock/TCP-IP, may affect static/manual IP settings, and requires a Windows restart.
+
 ## Privacy
 
-Nothing is sent to any server — no account, no telemetry. The only network traffic is fetching public config lists and speed probes. Source is open; verify yourself.
+Shabgard has no account system or analytics, but it contacts third-party services to fetch public config lists, run speed tests (Cloudflare), and look up public IP/ISP/country data (including `api.ip.sb` and `ip-api.com`). Those services can see your public IP and request metadata. Website activity is written to a local log; the wipe action removes that log and temporary connection files, while any pending Game Boost rollback snapshot is retained until recovery. VPN traffic itself is routed through the selected server.
+
+Source is open; verify the exact requests yourself.
 
 ## Build
 

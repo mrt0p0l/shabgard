@@ -19,6 +19,8 @@ const I18N = {
     cached_skip:"{n} سرور تازه است (کمتر از ۶ ساعت) — Shift+کلیک = تستِ کامل",
     connect:"اتصال", disconnect:"قطع اتصال", connecting:"در حال اتصال…", connected_lbl:"متصل", pickfirst:"اول یک سرور انتخاب کن",
     heroName0:"سروری انتخاب نشده", heroSub0:"یک سرور از لیست انتخاب کن",
+    fix_title:"عیب‌یابی", fix_note:"اگر بعد از شبگرد اینترنت قطع شد، «تعمیر اینترنت» تونل را می‌بندد، پراکسیِ قبلی را فقط وقتی هنوز تنظیمِ خودِ شبگرد باشد برمی‌گرداند، کش DNS را خالی می‌کند و اگر Game Boost ناقص مانده باشد برای بازیابیِ دقیق UAC می‌گیرد. پراکسیِ دستیِ جدیدِ شما دست‌نخورده می‌ماند. «ریست کامل» Winsock و پشتهٔ TCP/IP را بازنشانی می‌کند؛ ممکن است IP ثابت یا تنظیمات شبکه را تغییر دهد و ری‌استارت لازم دارد.",
+    fix_btn:"تعمیرِ اینترنت", fix_deep:"ریستِ کاملِ شبکه", fix_sure:"برای تأیید دوباره بزن", fix_ok:"✅ تعمیر شد", fix_restart:"✅ انجام شد — ویندوز را ری‌استارت کن",
     fragment:"Fragment — ضدِ DPI (دورزدنِ فیلترینگ)",
     testAll:"تست همه", best:"اتصالِ خودکار به بهترین", search:"جستجو…",
     mc_title:"کانفیگِ خودت", mc_add:"افزودن کانفیگ", mc_added:"کانفیگ‌های اضافه‌شده",
@@ -88,7 +90,7 @@ const I18N = {
     set_title:"تنظیمات", set_theme:"ظاهر", set_lang:"زبان", set_openlog:"نمایشِ لاگ", theme_set:"ظاهر عوض شد:",
     isp_pick:"نتِ خودت را انتخاب کن", isp_pick_hint:"تشخیصِ خودکار گاهی اشتباه می‌کند (مثلاً سامانتل روی خطِ رایتل است). نتِ درستت را بزن:", log_title:"لاگِ پشت‌صحنه", ready:"آماده",
     priv_title:"حریم خصوصی",
-    priv_note:"شبگرد هیچ اطلاعاتی برای هیچ سروری نمی‌فرستد — بدون حساب، بدون ثبت‌نام، بدون آنالیتیکس. تنها رَدهای روی همین کامپیوتر: سابقهٔ فعالیت (کدام سایت‌ها باز شده) و فایل‌های موقت. با یک کلیک همه پاک می‌شوند.",
+    priv_note:"شبگرد حساب و آنالیتیکس ندارد، اما برای دریافتِ کانفیگ، تستِ سرعت و تشخیصِ IP/کشور به سرویس‌های بیرونی وصل می‌شود؛ آن سرویس‌ها IP عمومی و اطلاعاتِ درخواست را می‌بینند. تاریخچهٔ سایت‌ها در لاگِ محلی ذخیره می‌شود و با پاک‌سازی حذف می‌شود؛ فایلِ rollbackِ Game Boost تا بازیابیِ تنظیمات نگه داشته می‌شود.",
     priv_wipe:"پاک‌کردنِ داده‌های من", priv_done:"🧹 پاک شد — {n} فایل ({kb} KB)",
     upd_title:"به‌روزرسانی", upd_latest:"شبگرد {v} — به‌روز است ✅",
     upd_available:"نسخهٔ جدید {v} موجود است", upd_install:"دانلود و نصب",
@@ -177,6 +179,8 @@ const I18N = {
     exit_iran_warn:"⚠ Exit is inside Iran — not bypassing:",
     t_conn:"Connection", t_lat:"Latency", t_srv:"Servers", t_act:"Internet activity", ms:"ms",
     up:"Upload", down:"Download", act_empty:"Nothing opened yet", act_off:"Connect to see activity",
+    fix_title:"Troubleshooting", fix_note:"If internet breaks after Shabgard, Repair disconnects the tunnel, restores the previous proxy only while the system proxy is still the one Shabgard set, flushes DNS, and requests admin permission only when leftover Game Boost changes need recovery. A proxy you changed manually is left untouched. Full reset resets Winsock and TCP/IP; it may change static IP or manual network settings, and Windows restart is required.",
+    fix_btn:"Repair internet", fix_deep:"Full network reset", fix_sure:"Click again to confirm", fix_ok:"✅ Repaired", fix_restart:"✅ Done — restart Windows",
     set_apps:"Windows apps", uwp_fix:"Unblock Windows apps",
     uwp_note:"Microsoft Store apps are sandboxed by Windows and cannot reach the local proxy. Run this once to allow them (needs admin).",
     uwp_working:"Unblocking Windows apps… (accept the admin prompt)", uwp_done:"✅ Windows apps unblocked — reopen the Store",
@@ -185,7 +189,7 @@ const I18N = {
     set_title:"Settings", set_theme:"Appearance", set_lang:"Language", set_openlog:"Show log", theme_set:"Theme:",
     isp_pick:"Pick your network", isp_pick_hint:"Auto-detection is sometimes wrong (e.g. SamanTel runs on Rightel's network). Pick your real network:", log_title:"Backstage log", ready:"Ready",
     priv_title:"Privacy",
-    priv_note:"Shabgard sends nothing to any server — no account, no signup, no analytics. The only traces live on this PC: the activity history (which sites were opened) and temp files. One click wipes them all.",
+    priv_note:"Shabgard has no account system or analytics, but it contacts third-party services for public config lists, speed tests, and IP/country lookup. Those services can see your public IP and request metadata. Website activity is kept in a local log and can be wiped; a pending Game Boost rollback snapshot is retained until system recovery.",
     priv_wipe:"Wipe my data", priv_done:"🧹 Wiped — {n} files ({kb} KB)",
     upd_title:"Updates", upd_latest:"Shabgard {v} — up to date ✅",
     upd_available:"New version {v} available", upd_install:"Download & install",
@@ -2660,16 +2664,36 @@ if (uwpBtn) uwpBtn.onclick = async () => {
   uwpBtn.disabled = false;
 };
 
-// حریم خصوصی — پاک‌کردنِ همهٔ ردهای محلی با یک کلیک
+// حریم خصوصی — پاک‌کردنِ لاگ فعالیت و داده‌های موقتِ محلی
 // (فایل‌های دیسک از Rust + داده‌های حساسِ localStorage از این‌جا)
 // کلیدهایی که «تنظیمات»اند نه رَد — بعد از پاک‌سازی برگردانده می‌شوند
 const KEEP_LS = ["theme", "lang", "mode", "route"];
+async function repairNet(btn, deep) {
+  btn.disabled = true;
+  try {
+    const r = await call("repair_network", { deep });
+    status(t(r === "restart" ? "fix_restart" : "fix_ok"));
+  } catch (e) { status(t("failed") + " " + e); }
+  btn.disabled = false;
+}
+const fixBtn = $("#btnFix"), deepBtn = $("#btnFixDeep");
+if (fixBtn) fixBtn.onclick = () => repairNet(fixBtn, false);
+if (deepBtn) deepBtn.onclick = () => {
+  if (!deepBtn.dataset.sure) {
+    deepBtn.dataset.sure = "1"; deepBtn.textContent = t("fix_sure");
+    setTimeout(() => { delete deepBtn.dataset.sure; deepBtn.textContent = t("fix_deep"); }, 4000);
+    return;
+  }
+  delete deepBtn.dataset.sure; deepBtn.textContent = t("fix_deep");
+  repairNet(deepBtn, true);
+};
+
 const wipeBtn = $("#btnWipe");
 if (wipeBtn) wipeBtn.onclick = async () => {
   wipeBtn.disabled = true;
   try {
     const [n, bytes] = await call("wipe_privacy");
-    // همهٔ کلیدها پاک شود به‌جز تنظیماتِ ظاهری (ping_cache، ok_<isp>، daily5، netprobe و… همه رَدند)
+    // کلیدهای محلی پاک شوند به‌جز تنظیماتِ ظاهری (ping_cache، ok_<isp>، daily5، netprobe و… همه رَدند)
     const keep = {};
     KEEP_LS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
     localStorage.clear();
