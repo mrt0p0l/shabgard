@@ -19,9 +19,9 @@ function Find-SignTool {
             Sort-Object FullName -Descending | Select-Object -First 1
         if ($c) { return $c.FullName }
     }
-    $w = Get-Command signtool.exe -ErrorAction SilentlyContinue
-    if ($w) { return $w.Source }
-    throw "signtool.exe not found - install the Windows SDK"
+    # Do not resolve a code-signing executable through PATH. Only accept the
+    # Windows SDK installation under Program Files (x86), otherwise fail closed.
+    throw "signtool.exe not found in the Windows SDK - install the Windows SDK"
 }
 
 $pfx = $env:SHABGARD_PFX

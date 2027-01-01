@@ -11,9 +11,9 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, SocketAddr, Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -30,18 +30,17 @@ const DEFAULT_DOMAINS: &[&str] = &[
     "https://tronlit.com",
     "https://tronyza.com",
 ];
-const BUCKETS: &[&str] = &[
-    "https://s3-oregon-1.s3-us-west-2.amazonaws.com/api.json",
-    "https://proigor.com/payload.json",
-];
-
 const SERVERS_TTL_MS: u64 = 12 * 3600 * 1000;
 const TOKEN_TTL_MS: u64 = 7 * 24 * 3600 * 1000;
 const API_TIMEOUT: Duration = Duration::from_secs(12);
+const MAX_API_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const DIAL_TIMEOUT: Duration = Duration::from_secs(9);
 const MAX_ATTEMPTS: usize = 4;
 const FAIL_COOLDOWN: Duration = Duration::from_secs(40);
 const REFRESH_MIN_GAP: Duration = Duration::from_secs(15);
+const MAX_ACTIVE_CLIENTS: usize = 64;
+const MAX_PROXY_BODY_BYTES: usize = 8 * 1024 * 1024;
+const MAX_TOTAL_PROXY_BODY_BYTES: usize = 64 * 1024 * 1024;
 
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -54,19 +53,40 @@ fn now_ms() -> u64 {
 struct Api {
     path: PathBuf,
     state: Mutex<Value>,
+    state_epoch: u64,
+}
+
+fn state_file_lock() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
+fn state_epoch() -> &'static AtomicU64 {
+    static EPOCH: OnceLock<AtomicU64> = OnceLock::new();
+    EPOCH.get_or_init(|| AtomicU64::new(0))
+}
+
+fn read_state_file(path: &PathBuf) -> Value {
+    // The local state contains a token and a small server cache. A corrupted or
+    // unexpectedly large file must not cause an unbounded allocation at startup.
+    let Ok(meta) = std::fs::metadata(path) else { return json!({}) };
+    if !meta.is_file() || meta.len() > MAX_API_RESPONSE_BYTES as u64 {
+        log("⚠️ فایل وضعیت VPeeN نامعتبر یا بیش از حد بزرگ است؛ از کش خالی استفاده می‌شود");
+        return json!({});
+    }
+    let Ok(bytes) = std::fs::read(path) else { return json!({}) };
+    let Ok(mut data) = serde_json::from_slice::<Value>(&bytes) else { return json!({}) };
+    if !data.is_object() { data = json!({}); }
+    data
 }
 
 impl Api {
     fn load() -> Api {
         let path = app_data_dir().join("vpeen-state.json");
-        let mut data = std::fs::read(&path)
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            .unwrap_or_else(|| json!({}));
-        if !data.is_object() {
-            data = json!({});
-        }
-        Api { path, state: Mutex::new(data) }
+        let _io_guard = state_file_lock().lock().unwrap_or_else(|e| e.into_inner());
+        let epoch = state_epoch().load(Ordering::Acquire);
+        let data = read_state_file(&path);
+        Api { path, state: Mutex::new(data), state_epoch: epoch }
     }
 
     fn get(&self, key: &str) -> Value {
@@ -74,16 +94,37 @@ impl Api {
     }
 
     fn set(&self, key: &str, val: Value) {
-        let mut g = self.state.lock().unwrap();
-        if !g.is_object() {
-            *g = json!({});
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if !g.is_object() { *g = json!({}); }
+        g[key] = val.clone();
+
+        // Multiple API operations may each hold an Api snapshot. Serialize all
+        // disk updates and merge into the latest file so a stale cache cannot
+        // overwrite a token/server list written by another operation.
+        let _io_guard = state_file_lock().lock().unwrap_or_else(|e| e.into_inner());
+        if self.state_epoch != state_epoch().load(Ordering::Acquire) {
+            log("ℹ️ ذخیرهٔ VPeeN پس از پاک‌سازی حریم خصوصی نادیده گرفته شد");
+            return;
         }
-        g[key] = val;
-        let tmp = self.path.with_extension("json.tmp");
-        if let Ok(bytes) = serde_json::to_vec_pretty(&*g) {
-            if std::fs::write(&tmp, bytes).is_ok() {
-                let _ = std::fs::rename(&tmp, &self.path);
+        let mut latest = read_state_file(&self.path);
+        if !latest.is_object() { latest = g.clone(); }
+        if let (Some(dst), Some(src)) = (latest.as_object_mut(), g.as_object()) {
+            for (name, value) in src {
+                dst.entry(name.clone()).or_insert_with(|| value.clone());
             }
+        }
+        latest[key] = val;
+        let tmp = self.path.with_extension("json.tmp");
+        let persisted = serde_json::to_vec_pretty(&latest)
+            .ok()
+            .and_then(|bytes| std::fs::write(&tmp, bytes).ok())
+            .is_some()
+            && super::replace_file_atomically(&tmp, &self.path);
+        if persisted {
+            *g = latest;
+        } else {
+            let _ = std::fs::remove_file(&tmp);
+            log("⚠️ ذخیرهٔ وضعیت VPeeN روی دیسک ناموفق بود؛ اطلاعات فعلی فقط تا زمان بسته‌شدن برنامه در حافظه می‌ماند");
         }
     }
 
@@ -111,56 +152,15 @@ impl Api {
         s
     }
 
-    // ── domain rotation ────────────────────────────────────────────────────
+    // The Bearer token is sent to these API hosts. Do not fetch unsigned fallback
+    // hostnames from public buckets: a compromised bucket could redirect credentials
+    // to an attacker-controlled HTTPS domain. Host rotation must be reviewed and
+    // shipped as a source change (or later authenticated with a pinned signature).
     fn domains(&self) -> Vec<String> {
-        let mut out: Vec<String> = DEFAULT_DOMAINS.iter().map(|s| s.to_string()).collect();
-        let cached = self.get("reserve_domains");
-        let fresh = cached.get("fetched_at").and_then(|v| v.as_u64()).unwrap_or(0);
-        let extra: Vec<String> = if now_ms().saturating_sub(fresh) < 24 * 3600 * 1000
-            && cached.get("free").and_then(|v| v.as_array()).map(|a| !a.is_empty()).unwrap_or(false)
-        {
-            cached["free"].as_array().unwrap().iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect()
-        } else {
-            let found = self.fetch_reserve_domains();
-            if !found.is_empty() {
-                self.set("reserve_domains", json!({ "free": found, "fetched_at": now_ms() }));
-                found
-            } else {
-                cached.get("free").and_then(|v| v.as_array())
-                    .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
-                    .unwrap_or_default()
-            }
-        };
-        for d in extra {
-            let d = d.trim().trim_end_matches('/').to_string();
-            if valid_domain(&d) && !out.contains(&d) {
-                out.push(d);
-            }
-        }
-        out
-    }
-
-    fn fetch_reserve_domains(&self) -> Vec<String> {
-        let mut found: Vec<String> = Vec::new();
-        for bucket in BUCKETS {
-            let Ok(resp) = ureq::get(bucket).set("User-Agent", UA).timeout(Duration::from_secs(6)).call() else { continue };
-            let Ok(v) = resp.into_json::<Value>() else { continue };
-            let mut push = |u: &str| {
-                let u = u.trim().trim_end_matches('/').to_string();
-                if valid_domain(&u) && !found.contains(&u) && found.len() < 10 {
-                    found.push(u);
-                }
-            };
-            if let Some(arr) = v.get("domains").and_then(|d| d.get("free")).and_then(|f| f.as_array()) {
-                for u in arr.iter().filter_map(|x| x.as_str()) { push(u); }
-            }
-            match v.get("free") {
-                Some(Value::String(s)) => push(s),
-                Some(Value::Array(a)) => for u in a.iter().filter_map(|x| x.as_str()) { push(u); },
-                _ => {}
-            }
-        }
-        found
+        DEFAULT_DOMAINS.iter()
+            .filter(|host| valid_domain(host))
+            .map(|host| (*host).to_string())
+            .collect()
     }
 
     // ── token ──────────────────────────────────────────────────────────────
@@ -213,7 +213,10 @@ impl Api {
 
     fn request(&self, path: &str, method: &str, body: Option<&Value>) -> Result<Value, String> {
         let domains = self.domains();
-        let attempts = domains.len().min(10).max(1);
+        if domains.is_empty() {
+            return Err("no trusted VPeeN API hosts are configured".into());
+        }
+        let attempts = domains.len().min(10);
         let mut token_refreshed = false;
         let mut last = String::from("unknown");
         for attempt in 0..attempts {
@@ -363,6 +366,28 @@ impl Api {
     }
 }
 
+/// پاک‌سازیِ دادهٔ ماندگار VPeeN و بی‌اعتبارکردنِ هر snapshot قدیمیِ درحال اجرا.
+/// این مانع می‌شود یک درخواستِ هم‌زمان، token/cache را بلافاصله بعد از Privacy Wipe دوباره بنویسد.
+pub fn wipe_state_file() -> (u32, u64) {
+    let _io_guard = state_file_lock().lock().unwrap_or_else(|e| e.into_inner());
+    state_epoch().fetch_add(1, Ordering::AcqRel);
+    let base = app_data_dir().join("vpeen-state.json");
+    let mut count = 0u32;
+    let mut bytes = 0u64;
+    for path in [base.clone(), base.with_extension("json.tmp")] {
+        if let Ok(meta) = std::fs::metadata(&path) {
+            if meta.is_file() {
+                let size = meta.len();
+                if std::fs::remove_file(&path).is_ok() {
+                    count += 1;
+                    bytes = bytes.saturating_add(size);
+                }
+            }
+        }
+    }
+    (count, bytes)
+}
+
 /// فهرستِ منطقه‌های رایگان / سرورهای قابل انتخاب (کش‌شده).
 pub fn locations(force: bool) -> Result<Vec<Loc>, String> {
     Api::load().locations(force)
@@ -372,12 +397,80 @@ fn valid_domain(u: &str) -> bool {
     if !u.starts_with("https://") || u.len() > 160 || u.len() < 12 {
         return false;
     }
-    let rest = &u[8..];
-    if rest.is_empty() || rest.contains(' ') || rest.contains('/') || rest.contains('@') {
+    let Ok(parsed) = url::Url::parse(u) else { return false };
+    if parsed.scheme() != "https"
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.port().is_some()
+        || parsed.path() != "/"
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
         return false;
     }
-    let host = rest.split(':').next().unwrap_or("");
-    host.contains('.') && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+    let Some(host) = parsed.host_str() else { return false };
+    if host.parse::<std::net::IpAddr>().is_ok() || !host.is_ascii() || !host.contains('.') {
+        return false;
+    }
+    host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    })
+}
+
+// Server entries returned by the VeePN API may use either a DNS name or a
+// literal public IP. Reject local/reserved destinations so a compromised API
+// response cannot make the local proxy dial loopback, LAN, or metadata hosts.
+fn is_public_server_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let [a, b, c, _] = ip.octets();
+            !(a == 0
+                || a == 10
+                || (a == 100 && (64..=127).contains(&b))
+                || a == 127
+                || (a == 169 && b == 254)
+                || (a == 172 && (16..=31).contains(&b))
+                || (a == 192 && b == 0 && c == 0)
+                || (a == 192 && b == 0 && c == 2)
+                || (a == 192 && b == 88 && c == 99)
+                || (a == 192 && b == 168)
+                || (a == 198 && (b == 18 || b == 19))
+                || (a == 198 && b == 51 && c == 100)
+                || (a == 203 && b == 0 && c == 113)
+                || a >= 224)
+        }
+        IpAddr::V6(ip) => {
+            let seg = ip.segments();
+            // Only global-unicast 2000::/3 addresses are accepted. Exclude
+            // IETF protocol assignments, documentation and deprecated 6to4.
+            (seg[0] & 0xe000) == 0x2000
+                && !(seg[0] == 0x2001 && seg[1] <= 0x01ff)
+                && !(seg[0] == 0x2001 && seg[1] == 0x0db8)
+                && seg[0] != 0x2002
+        }
+    }
+}
+
+fn valid_server_address(host: &str) -> bool {
+    if host.is_empty() || host.len() > 253 || host.bytes().any(|b| b.is_ascii_whitespace()) {
+        return false;
+    }
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return is_public_server_ip(ip);
+    }
+    valid_domain(&format!("https://{host}"))
+}
+
+fn tls_server_name(host: &str) -> Result<rustls::pki_types::ServerName<'static>, String> {
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return Ok(rustls::pki_types::ServerName::IpAddress(ip.into()));
+    }
+    rustls::pki_types::ServerName::try_from(host.to_string())
+        .map_err(|e| format!("invalid TLS server name '{host}': {e}"))
 }
 
 fn msg_of(v: &Value) -> String {
@@ -386,6 +479,16 @@ fn msg_of(v: &Value) -> String {
     }
     let s = v.to_string();
     s.chars().take(160).collect()
+}
+
+pub fn response_json_limited(response: ureq::Response, max_bytes: usize) -> Result<Value, String> {
+    let mut reader = response.into_reader().take(max_bytes as u64 + 1);
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes).map_err(|e| format!("reading API response: {e}"))?;
+    if bytes.len() > max_bytes {
+        return Err(format!("API response exceeds {max_bytes} bytes"));
+    }
+    serde_json::from_slice(&bytes).map_err(|e| format!("invalid API JSON: {e}"))
 }
 
 fn http_json(url: &str, method: &str, body: Option<&Value>, bearer: Option<&str>) -> Result<(u16, Value), String> {
@@ -402,11 +505,11 @@ fn http_json(url: &str, method: &str, body: Option<&Value>, bearer: Option<&str>
     match res {
         Ok(r) => {
             let st = r.status();
-            let v = r.into_json::<Value>().unwrap_or(Value::Null);
+            let v = response_json_limited(r, MAX_API_RESPONSE_BYTES)?;
             Ok((st, v))
         }
         Err(ureq::Error::Status(code, r)) => {
-            let v = r.into_json::<Value>().unwrap_or(Value::Null);
+            let v = response_json_limited(r, MAX_API_RESPONSE_BYTES).unwrap_or(Value::Null);
             Ok((code, v))
         }
         Err(e) => Err(e.to_string()),
@@ -424,21 +527,32 @@ struct Srv {
 fn parse_servers(v: Option<&Value>) -> Vec<Srv> {
     let Some(arr) = v.and_then(|x| x.as_array()) else { return Vec::new() };
     let mut out = Vec::new();
-    for it in arr {
+    for it in arr.iter().take(200) {
         let addresses: Vec<String> = it
             .get("addresses")
             .and_then(|a| a.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str()).filter(|s| !s.is_empty()).map(|s| s.to_string()).collect())
+            .map(|a| a.iter()
+                .filter_map(|x| x.as_str())
+                .map(str::trim)
+                .filter(|host| valid_server_address(host))
+                .take(4)
+                .map(str::to_string)
+                .collect())
             .unwrap_or_default();
-        let port = it.get("port").and_then(|p| p.as_u64()).unwrap_or(0) as u16;
-        if addresses.is_empty() || port == 0 {
+        let Some(port_raw) = it.get("port").and_then(|p| p.as_u64()) else { continue };
+        if !(1..=u16::MAX as u64).contains(&port_raw) || addresses.is_empty() {
+            continue;
+        }
+        let username = it.get("username").and_then(|x| x.as_str()).unwrap_or("");
+        let password = it.get("password").and_then(|x| x.as_str()).unwrap_or("");
+        if username.is_empty() || password.is_empty() || username.len() > 512 || password.len() > 512 {
             continue;
         }
         out.push(Srv {
             addresses,
-            port,
-            username: it.get("username").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-            password: it.get("password").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            port: port_raw as u16,
+            username: username.to_string(),
+            password: password.to_string(),
         });
     }
     out
@@ -453,6 +567,8 @@ struct Rt {
     rr: AtomicUsize,
     last_refresh: Mutex<Option<Instant>>,
     stop: AtomicBool,
+    active_clients: AtomicUsize,
+    body_bytes_in_use: AtomicUsize,
 }
 
 static CUR: OnceLock<Mutex<Option<Arc<Rt>>>> = OnceLock::new();
@@ -548,9 +664,10 @@ fn tcp_connect(host: &str, port: u16, timeout: Duration) -> Result<TcpStream, St
     let addrs: Vec<SocketAddr> = (host, port)
         .to_socket_addrs()
         .map_err(|e| format!("DNS {host}: {e}"))?
+        .filter(|addr| is_public_server_ip(addr.ip()))
         .collect();
     if addrs.is_empty() {
-        return Err(format!("no address for {host}"));
+        return Err(format!("no public address for {host}"));
     }
     let mut last = String::from("connect failed");
     for sa in addrs.into_iter().take(4) {
@@ -563,19 +680,38 @@ fn tcp_connect(host: &str, port: u16, timeout: Duration) -> Result<TcpStream, St
 }
 
 fn read_http_line<S: Read>(s: &mut S) -> io::Result<String> {
+    const MAX_LINE_BYTES: usize = 8192;
     let mut out: Vec<u8> = Vec::with_capacity(64);
     let mut b = [0u8; 1];
     loop {
         let n = s.read(&mut b)?;
         if n == 0 {
-            break;
+            if out.is_empty() {
+                return Ok(String::new());
+            }
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "incomplete HTTP line"));
         }
         out.push(b[0]);
-        if out.ends_with(b"\r\n") || out.len() > 8192 {
-            break;
+        if out.ends_with(b"\r\n") {
+            return Ok(String::from_utf8_lossy(&out).into_owned());
+        }
+        if out.len() >= MAX_LINE_BYTES {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "HTTP line too long"));
         }
     }
-    Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
+fn parse_http_status_line(line: &str) -> Option<u16> {
+    let mut parts = line.split_whitespace();
+    let version = parts.next()?;
+    if version != "HTTP/1.0" && version != "HTTP/1.1" {
+        return None;
+    }
+    let code = parts.next()?.parse::<u16>().ok()?;
+    if !(100..=599).contains(&code) {
+        return None;
+    }
+    Some(code)
 }
 
 /// اتصالِ TLS به یک سرورِ VeePN و باز کردنِ تونل به مقصد با `CONNECT`.
@@ -595,9 +731,9 @@ fn dial_server(srv: &Srv, target_host: &str, target_port: u16) -> Result<Tls, Di
     let _ = tcp.set_nodelay(true);
     let _ = tcp.set_read_timeout(Some(DIAL_TIMEOUT));
     let _ = tcp.set_write_timeout(Some(DIAL_TIMEOUT));
-    let name = match rustls::pki_types::ServerName::try_from(sni.clone()) {
+    let name = match tls_server_name(&sni) {
         Ok(n) => n,
-        Err(e) => return Err(DialErr::new(format!("bad server name {sni}: {e}"))),
+        Err(e) => return Err(DialErr::new(e)),
     };
     let conn = match rustls::ClientConnection::new(tls_config(), name) {
         Ok(c) => c,
@@ -621,22 +757,42 @@ fn dial_server(srv: &Srv, target_host: &str, target_port: u16) -> Result<Tls, Di
         Ok(l) => l,
         Err(e) => return Err(DialErr::new(format!("upstream read: {e}"))),
     };
-    // هدرهای پاسخ را مصرف کن
+    let code = parse_http_status_line(&status_line);
+    if code.is_none() {
+        return Err(DialErr::new(format!("invalid upstream HTTP status line: {}", status_line.trim())));
+    }
+
+    // Consume a complete, bounded header block. Treat early EOF or an oversized
+    // response as a failed CONNECT instead of silently accepting a partial reply.
+    let mut header_bytes = 0usize;
+    let mut header_lines = 0usize;
+    let mut header_complete = false;
     loop {
-        match read_http_line(&mut tls) {
-            Ok(l) if !l.is_empty() && l != "\r\n" => continue,
-            _ => break,
+        let line = match read_http_line(&mut tls) {
+            Ok(line) => line,
+            Err(e) => return Err(DialErr::new(format!("upstream response headers: {e}"))),
+        };
+        if line.is_empty() {
+            break;
+        }
+        header_bytes = header_bytes.saturating_add(line.len());
+        header_lines += 1;
+        if header_bytes > 64 * 1024 || header_lines > 128 {
+            return Err(DialErr::new("upstream response headers too large"));
+        }
+        if line == "\r\n" {
+            header_complete = true;
+            break;
         }
     }
-    if status_line.contains(" 200") {
+    if !header_complete {
+        return Err(DialErr::new("upstream CONNECT response ended before header terminator"));
+    }
+    if code == Some(200) {
         let _ = tls.sock.set_read_timeout(None);
         let _ = tls.sock.set_write_timeout(None);
         return Ok(tls);
     }
-    let code = status_line
-        .split_whitespace()
-        .nth(1)
-        .and_then(|s| s.parse::<u16>().ok());
     Err(DialErr {
         status: code,
         msg: format!("upstream CONNECT failed: {}", status_line.trim()),
@@ -677,7 +833,7 @@ fn tls_ping(host: &str, port: u16, timeout: Duration) -> Option<u32> {
     let tcp = tcp_connect(host, port, timeout).ok()?;
     let _ = tcp.set_read_timeout(Some(timeout));
     let _ = tcp.set_write_timeout(Some(timeout));
-    let name = rustls::pki_types::ServerName::try_from(host.to_string()).ok()?;
+    let name = tls_server_name(host).ok()?;
     let mut conn = rustls::ClientConnection::new(tls_config(), name).ok()?;
     conn.complete_io(&mut { tcp }).ok()?;
     Some(t0.elapsed().as_millis().min(u32::MAX as u128) as u32)
@@ -824,11 +980,39 @@ pub fn start_region(region: Option<&str>) -> Result<u16, String> {
         rr: AtomicUsize::new(0),
         last_refresh: Mutex::new(None),
         stop: AtomicBool::new(false),
+        active_clients: AtomicUsize::new(0),
+        body_bytes_in_use: AtomicUsize::new(0),
     });
     *cur().lock().unwrap() = Some(rt.clone());
 
     std::thread::spawn(move || accept_loop(listener, rt));
     Ok(port)
+}
+
+struct ClientGuard(Arc<Rt>);
+
+impl Drop for ClientGuard {
+    fn drop(&mut self) {
+        self.0.active_clients.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+fn try_acquire_client_slot(active: &AtomicUsize) -> bool {
+    let mut current = active.load(Ordering::Acquire);
+    loop {
+        if current >= MAX_ACTIVE_CLIENTS {
+            return false;
+        }
+        match active.compare_exchange_weak(
+            current,
+            current + 1,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => return true,
+            Err(actual) => current = actual,
+        }
+    }
 }
 
 fn accept_loop(listener: TcpListener, rt: Arc<Rt>) {
@@ -837,11 +1021,20 @@ fn accept_loop(listener: TcpListener, rt: Arc<Rt>) {
             break;
         }
         match listener.accept() {
-            Ok((client, _)) => {
+            Ok((mut client, _)) => {
+                if !try_acquire_client_slot(&rt.active_clients) {
+                    let _ = client.set_write_timeout(Some(Duration::from_secs(2)));
+                    reply(&mut client, "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 2\r\n\r\n");
+                    continue;
+                }
                 let rt2 = rt.clone();
-                std::thread::spawn(move || {
+                let spawn = std::thread::Builder::new().name("shabgard-vpeen-client".into()).spawn(move || {
+                    let _guard = ClientGuard(rt2.clone());
                     let _ = handle_client(client, &rt2);
                 });
+                if spawn.is_err() {
+                    rt.active_clients.fetch_sub(1, Ordering::AcqRel);
+                }
             }
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(25));
@@ -856,7 +1049,12 @@ fn read_head(s: &mut TcpStream, limit: usize) -> io::Result<Vec<u8>> {
     let mut b = [0u8; 1];
     loop {
         match s.read(&mut b) {
-            Ok(0) => break,
+            Ok(0) => {
+                if out.is_empty() {
+                    return Ok(out);
+                }
+                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "incomplete HTTP headers"));
+            }
             Ok(_) => {
                 out.push(b[0]);
                 if out.ends_with(b"\r\n\r\n") {
@@ -878,13 +1076,62 @@ fn reply(client: &mut TcpStream, msg: &str) {
     let _ = client.flush();
 }
 
+struct BodyBudgetGuard<'a> {
+    counter: &'a AtomicUsize,
+    reserved: usize,
+}
+
+impl<'a> BodyBudgetGuard<'a> {
+    fn new(counter: &'a AtomicUsize) -> Self {
+        Self { counter, reserved: 0 }
+    }
+
+    fn reserve(&mut self, bytes: usize) -> io::Result<()> {
+        let mut current = self.counter.load(Ordering::Acquire);
+        loop {
+            let Some(next) = current.checked_add(bytes) else {
+                return Err(io::Error::new(io::ErrorKind::WouldBlock, "proxy body budget exhausted"));
+            };
+            if next > MAX_TOTAL_PROXY_BODY_BYTES {
+                return Err(io::Error::new(io::ErrorKind::WouldBlock, "proxy body budget exhausted"));
+            }
+            match self.counter.compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => {
+                    self.reserved += bytes;
+                    return Ok(());
+                }
+                Err(actual) => current = actual,
+            }
+        }
+    }
+}
+
+impl Drop for BodyBudgetGuard<'_> {
+    fn drop(&mut self) {
+        if self.reserved > 0 {
+            self.counter.fetch_sub(self.reserved, Ordering::AcqRel);
+        }
+    }
+}
+
 fn handle_client(mut client: TcpStream, rt: &Arc<Rt>) -> io::Result<()> {
     // سوکتِ پذیرفته‌شده از listenerِ غیربلاکینگ ممکن است غیربلاکینگ باشد
     let _ = client.set_nonblocking(false);
     let _ = client.set_nodelay(true);
     let _ = client.set_read_timeout(Some(Duration::from_secs(20)));
     let _ = client.set_write_timeout(Some(Duration::from_secs(20)));
-    let head = read_head(&mut client, 65536)?;
+    let head = match read_head(&mut client, 65536) {
+        Ok(head) => head,
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+            reply(&mut client, "HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n");
+            return Ok(());
+        }
+        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => {
+            reply(&mut client, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+            return Ok(());
+        }
+        Err(e) => return Err(e),
+    };
     if head.is_empty() {
         return Ok(());
     }
@@ -892,7 +1139,8 @@ fn handle_client(mut client: TcpStream, rt: &Arc<Rt>) -> io::Result<()> {
     let mut lines = text.split("\r\n");
     let first = lines.next().unwrap_or("");
     let parts: Vec<&str> = first.split_whitespace().collect();
-    if parts.len() < 3 {
+    if parts.len() != 3 || (parts[2] != "HTTP/1.0" && parts[2] != "HTTP/1.1") {
+        reply(&mut client, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
         return Ok(());
     }
     let method = parts[0];
@@ -908,7 +1156,7 @@ fn handle_client(mut client: TcpStream, rt: &Arc<Rt>) -> io::Result<()> {
         match open_tunnel(rt, &host, port) {
             Ok(tls) => {
                 reply(&mut client, "HTTP/1.1 200 Connection established\r\n\r\n");
-                tunnel(client, tls);
+                tunnel(client, tls, rt);
             }
             Err(e) => {
                 log(format!("VPeeN: تونل به {host}:{port} باز نشد: {}", e.msg));
@@ -924,8 +1172,12 @@ fn handle_client(mut client: TcpStream, rt: &Arc<Rt>) -> io::Result<()> {
         reply(&mut client, "HTTP/1.1 400 Bad Request\r\n\r\n");
         return Ok(());
     };
+    if url.scheme() != "http" && url.scheme() != "https" {
+        reply(&mut client, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+        return Ok(());
+    }
     let host = url.host_str().unwrap_or("").to_string();
-    let port = url.port().unwrap_or(80);
+    let port = url.port_or_known_default().unwrap_or(80);
     if host.is_empty() {
         reply(&mut client, "HTTP/1.1 400 Bad Request\r\n\r\n");
         return Ok(());
@@ -938,13 +1190,22 @@ fn handle_client(mut client: TcpStream, rt: &Arc<Rt>) -> io::Result<()> {
     // هدرها را جمع کن؛ hop-by-hop حذف می‌شود
     let mut out: Vec<String> = vec![format!("{method} {path} {version}")];
     let mut content_length: Option<usize> = None;
+    let mut saw_content_length = false;
     let mut chunked = false;
+    let mut saw_transfer_encoding = false;
     for line in lines {
         if line.is_empty() {
             continue;
         }
-        let Some((name, value)) = line.split_once(':') else { continue };
+        let Some((name, value)) = line.split_once(':') else {
+            reply(&mut client, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+            return Ok(());
+        };
         let lname = name.trim().to_ascii_lowercase();
+        if lname.is_empty() || !lname.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            reply(&mut client, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+            return Ok(());
+        }
         if matches!(
             lname.as_str(),
             "proxy-connection" | "proxy-authorization" | "proxy-authenticate"
@@ -953,20 +1214,62 @@ fn handle_client(mut client: TcpStream, rt: &Arc<Rt>) -> io::Result<()> {
             continue;
         }
         if lname == "content-length" {
-            content_length = value.trim().parse::<usize>().ok();
+            if saw_content_length {
+                reply(&mut client, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+                return Ok(());
+            }
+            saw_content_length = true;
+            let Ok(n) = value.trim().parse::<usize>() else {
+                reply(&mut client, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+                return Ok(());
+            };
+            if n > MAX_PROXY_BODY_BYTES {
+                reply(&mut client, "HTTP/1.1 413 Content Too Large\r\nConnection: close\r\n\r\n");
+                return Ok(());
+            }
+            content_length = Some(n);
             continue;
         }
-        if lname == "transfer-encoding" && value.to_ascii_lowercase().contains("chunked") {
+        if lname == "transfer-encoding" {
+            if saw_transfer_encoding || !value.trim().eq_ignore_ascii_case("chunked") {
+                reply(&mut client, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+                return Ok(());
+            }
+            saw_transfer_encoding = true;
             chunked = true;
             continue;
         }
         out.push(line.to_string());
     }
+    if chunked && saw_content_length {
+        reply(&mut client, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+        return Ok(());
+    }
+    let mut body_budget = BodyBudgetGuard::new(&rt.body_bytes_in_use);
     let body = if chunked {
-        read_chunked(&mut client)?
+        match read_chunked(&mut client, &mut body_budget) {
+            Ok(body) => body,
+            Err(e) if e.kind() == io::ErrorKind::FileTooLarge => {
+                reply(&mut client, "HTTP/1.1 413 Content Too Large\r\nConnection: close\r\n\r\n");
+                return Ok(());
+            }
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                reply(&mut client, "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 2\r\n\r\n");
+                return Ok(());
+            }
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                reply(&mut client, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+                return Ok(());
+            }
+            Err(e) => return Err(e),
+        }
     } else if let Some(n) = content_length {
         if n > 0 {
-            let mut buf = vec![0u8; n.min(64 * 1024 * 1024)];
+            if body_budget.reserve(n).is_err() {
+                reply(&mut client, "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 2\r\n\r\n");
+                return Ok(());
+            }
+            let mut buf = vec![0u8; n];
             client.read_exact(&mut buf)?;
             buf
         } else {
@@ -993,63 +1296,99 @@ fn handle_client(mut client: TcpStream, rt: &Arc<Rt>) -> io::Result<()> {
         reply(&mut client, "HTTP/1.1 502 Bad Gateway\r\n\r\n");
         return Ok(());
     }
-    let _ = tls.sock.set_read_timeout(Some(Duration::from_secs(60)));
+    drop(body);
+    drop(body_budget);
+    let _ = tls.sock.set_read_timeout(Some(Duration::from_secs(1)));
     let mut buf = [0u8; 32768];
+    let mut last_activity = Instant::now();
     loop {
+        if rt.stop.load(Ordering::Acquire) {
+            break;
+        }
         match tls.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => {
+                last_activity = Instant::now();
                 if client.write_all(&buf[..n]).is_err() {
                     break;
                 }
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
+                if last_activity.elapsed() > Duration::from_secs(120) {
+                    break;
+                }
+                continue;
+            }
             Err(_) => break,
         }
     }
     Ok(())
 }
 
-fn read_chunked(client: &mut TcpStream) -> io::Result<Vec<u8>> {
+fn read_chunked(client: &mut TcpStream, budget: &mut BodyBudgetGuard<'_>) -> io::Result<Vec<u8>> {
     let mut body = Vec::new();
     loop {
         let line = read_http_line(client)?;
         let size = usize::from_str_radix(line.split(';').next().unwrap_or("").trim(), 16)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "bad chunk size"))?;
         if size == 0 {
-            // trailerها تا خطِ خالی
+            // Bound trailers too; otherwise a peer can keep this handler occupied.
+            let mut trailer_bytes = 0usize;
+            let mut trailer_lines = 0usize;
             loop {
                 let t = read_http_line(client)?;
-                if t.is_empty() || t == "\r\n" || t == "\n" {
+                if t.is_empty() {
+                    return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "incomplete chunk trailers"));
+                }
+                trailer_bytes = trailer_bytes.saturating_add(t.len());
+                trailer_lines += 1;
+                if trailer_bytes > 16 * 1024 || trailer_lines > 64 {
+                    return Err(io::Error::new(io::ErrorKind::FileTooLarge, "chunk trailers too large"));
+                }
+                if t == "\r\n" {
                     break;
                 }
             }
             return Ok(body);
         }
-        if body.len() + size > 32 * 1024 * 1024 {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "body too large"));
+        if body.len().saturating_add(size) > MAX_PROXY_BODY_BYTES {
+            return Err(io::Error::new(io::ErrorKind::FileTooLarge, "body too large"));
         }
+        budget.reserve(size)?;
         let start = body.len();
         body.resize(start + size, 0);
         client.read_exact(&mut body[start..])?;
         let mut crlf = [0u8; 2];
         client.read_exact(&mut crlf)?;
+        if crlf != *b"\r\n" {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid chunk terminator"));
+        }
     }
 }
 
 fn split_host_port(t: &str) -> Option<(String, u16)> {
-    if let Some(rest) = t.strip_prefix('[') {
-        let (h, p) = rest.split_once("]:")?;
-        return Some((h.to_string(), p.parse().ok()?));
+    let (host, port) = if let Some(rest) = t.strip_prefix('[') {
+        let (host, port) = rest.split_once("]:")?;
+        (host, port)
+    } else {
+        let (host, port) = t.rsplit_once(':')?;
+        (host, port)
+    };
+    if host.is_empty() || host.bytes().any(|b| b.is_ascii_whitespace() || b == b'\r' || b == b'\n') {
+        return None;
     }
-    let (h, p) = t.rsplit_once(':')?;
-    Some((h.to_string(), p.parse().ok()?))
+    let port = port.parse::<u16>().ok()?;
+    if port == 0 {
+        return None;
+    }
+    Some((host.to_string(), port))
 }
 
 /// تونلِ دوطرفه بین کلاینت و TLSِ سرورِ VeePN — تک‌نخی و non-blocking.
 /// (نسخهٔ قبلی با دو نخ و قفل روی rustls بود و گاهی دادهٔ Finished به سرور
 /// نمی‌رسید؛ این‌جا همه‌چیز در یک حلقه و با WouldBlock پیش می‌رود.)
-fn tunnel(client: TcpStream, tls: Tls) {
+fn tunnel(client: TcpStream, tls: Tls, rt: &Rt) {
     let _ = client.set_nodelay(true);
     let _ = client.set_nonblocking(true);
     let _ = tls.sock.set_nonblocking(true);
@@ -1059,9 +1398,12 @@ fn tunnel(client: TcpStream, tls: Tls) {
     let mut client_eof = false;
     let mut tls_eof = false;
     let mut tmp = [0u8; 32768];
-    let mut idle = 0u32;
+    let mut last_activity = Instant::now();
 
     loop {
+        if rt.stop.load(Ordering::Acquire) {
+            break;
+        }
         let mut progress = false;
 
         // ۱) کلاینت → بافر
@@ -1118,10 +1460,11 @@ fn tunnel(client: TcpStream, tls: Tls) {
         if client_eof && c2u.is_empty() && !tls.conn.wants_write() { break; }
 
         if progress {
-            idle = 0;
+            last_activity = Instant::now();
         } else {
-            idle += 1;
-            if idle > 20000 { break; }   // ~۲۰۰ ثانیه بی‌حرکتی → ببند
+            if last_activity.elapsed() > Duration::from_secs(15 * 60) {
+                break; // ۱۵ دقیقه بی‌حرکتی واقعی → بستن تونلِ رهاشده
+            }
             std::thread::sleep(Duration::from_millis(2));
         }
     }
@@ -1133,6 +1476,103 @@ fn tunnel(client: TcpStream, tls: Tls) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn upstream_status_parser_requires_exact_http_status_code() {
+        assert_eq!(parse_http_status_line("HTTP/1.1 200 Connection established\r\n"), Some(200));
+        assert_eq!(parse_http_status_line("HTTP/1.0 407 Proxy Authentication Required\r\n"), Some(407));
+        assert_eq!(parse_http_status_line("HTTP/1.1 2000 Not a success\r\n"), None);
+        assert_eq!(parse_http_status_line("HTTP/2 200 OK\r\n"), None);
+        assert_eq!(parse_http_status_line("bad response 200\r\n"), None);
+    }
+
+    #[test]
+    fn http_line_reader_rejects_truncation_and_oversize() {
+        let mut partial = Cursor::new(b"HTTP/1.1 200".to_vec());
+        assert_eq!(read_http_line(&mut partial).unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
+
+        let mut too_long = Cursor::new(vec![b'a'; 8192]);
+        assert_eq!(read_http_line(&mut too_long).unwrap_err().kind(), io::ErrorKind::InvalidData);
+
+        let mut valid = Cursor::new(b"\r\nnext".to_vec());
+        assert_eq!(read_http_line(&mut valid).unwrap(), "\r\n");
+    }
+
+    #[test]
+    fn proxy_body_budget_is_aggregated_and_released() {
+        let counter = AtomicUsize::new(0);
+        {
+            let mut first = BodyBudgetGuard::new(&counter);
+            first.reserve(MAX_TOTAL_PROXY_BODY_BYTES - 1).unwrap();
+            let mut second = BodyBudgetGuard::new(&counter);
+            assert_eq!(second.reserve(2).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+        }
+        assert_eq!(counter.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn embedded_vpeen_api_hosts_are_valid_https_hosts() {
+        assert!(!DEFAULT_DOMAINS.is_empty());
+        for host in DEFAULT_DOMAINS {
+            assert!(valid_domain(host), "invalid pinned API host: {host}");
+        }
+    }
+
+    #[test]
+    fn api_host_validation_requires_clean_https_hostnames() {
+        assert!(valid_domain("https://fallback.example.com"));
+        assert!(valid_domain("https://sub-domain.example.net/"));
+        assert!(!valid_domain("http://fallback.example.com"));
+        assert!(!valid_domain("https://user@fallback.example.com"));
+        assert!(!valid_domain("https://fallback.example.com:8443"));
+        assert!(!valid_domain("https://127.0.0.1"));
+        assert!(!valid_domain("https://bad..example.com"));
+        assert!(!valid_domain("https://-bad.example.com"));
+        assert!(!valid_domain("https://fallback.example.com/path"));
+    }
+
+    #[test]
+    fn server_parser_rejects_wrapped_ports_bad_hosts_and_missing_credentials() {
+        let value = json!([
+            {"addresses":["edge.example.com"],"port":443,"username":"u","password":"p"},
+            {"addresses":["8.8.8.8"],"port":443,"username":"u","password":"p"},
+            {"addresses":["edge.example.com"],"port":65537,"username":"u","password":"p"},
+            {"addresses":["127.0.0.1"],"port":443,"username":"u","password":"p"},
+            {"addresses":["edge.example.com"],"port":443,"username":"","password":"p"},
+            {"addresses":["edge.example.com"],"port":443,"username":"u","password":"p"}
+        ]);
+        let parsed = parse_servers(Some(&value));
+        assert_eq!(parsed.len(), 3);
+        assert_eq!(parsed[0].port, 443);
+        assert_eq!(parsed[1].addresses, vec!["8.8.8.8"]);
+        assert_eq!(parsed[2].port, 443);
+    }
+
+    #[test]
+    fn vpeen_server_address_filter_allows_public_and_rejects_local_or_reserved_ips() {
+        for host in ["1.1.1.1", "8.8.8.8", "2606:4700:4700::1111", "2001:4860:4860::8888"] {
+            assert!(valid_server_address(host), "public address rejected: {host}");
+        }
+        for host in [
+            "0.0.0.0", "10.0.0.1", "100.64.0.1", "127.0.0.1", "169.254.1.1",
+            "172.16.0.1", "192.0.0.1", "192.0.2.1", "192.168.1.1", "198.18.0.1",
+            "198.51.100.1", "203.0.113.1", "224.0.0.1", "255.255.255.255",
+            "::", "::1", "fc00::1", "fd00::1", "fe80::1", "ff02::1",
+            "2001:db8::1", "2001:20::1", "2002::1", "localhost", "bad host"
+        ] {
+            assert!(!valid_server_address(host), "unsafe address accepted: {host}");
+        }
+    }
+
+    #[test]
+    fn connect_authority_rejects_empty_host_and_zero_port() {
+        assert_eq!(split_host_port("example.com:443"), Some(("example.com".into(), 443)));
+        assert_eq!(split_host_port("[2001:db8::1]:443"), Some(("2001:db8::1".into(), 443)));
+        assert!(split_host_port(":443").is_none());
+        assert!(split_host_port("example.com:0").is_none());
+        assert!(split_host_port("example.com:abc").is_none());
+    }
 
     #[test]
     #[ignore]

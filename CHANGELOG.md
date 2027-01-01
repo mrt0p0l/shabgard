@@ -1,14 +1,38 @@
+
+## 1.44.2 — Core log and test diagnostics
+
+- Fix the "cause from core log" line after a test with no working server: only real core errors (`[Error]`, `ERROR`, `FATAL`, `failed to`) are shown, not warnings or normal `accepted …` lines.
+- Clear the core log at the start of every server test so the reported cause cannot come from an earlier test or from the connected session.
+- Add a unit test for the error-line filter.
+
+## Build helper update — 1 January 2027
+
+- When NSIS is missing, `build.bat` downloads the official portable NSIS 3.13 archive into `.tools` and verifies its pinned SHA-256 before use. No administrator installation is required.
+- Added static checks for the NSIS bootstrap helper and its checksum pin.
+
+## 1.44.1 — Network bootstrap and test reliability
+
+- Bundle pinned Xray, sing-box and Wintun artifacts into Windows release resources; keep verified runtime download as fallback for source/portable builds.
+- Raise the per-subscription limit from 12 MiB to 32 MiB, use 8-second connect and 15-second read timeouts with a shared 120-second fetch deadline, and bound concurrent feed downloads to four (with a 128 MiB aggregate cap).
+- Emit core-download progress and support cancelling core installation without touching the active VPN session.
+- Separate Stop Test from Cancel Connect; stopping a server scan no longer disconnects an active VPN session.
+- Abort server testing with an untested sentinel when required Core binaries are missing, rather than recording every candidate as dead. The UI preflights Core availability and asks to install missing Xray/sing-box before it starts the scan.
+- Make Test All stop and report a core-status IPC failure instead of swallowing it and proceeding with an invalid test.
+- Record core-download progress and cancellation distinctly; cancelling a download or server scan must not disconnect an already active VPN session.
+- Add a guided `build.bat` for Windows x64 builds, plus optional SHA-256-verified bundling of the pinned Xray, sing-box and Wintun runtime archives.
+
 <div dir="rtl">
 
 # تغییراتِ شبگرد
 
-## 1.44.1
+## یادداشت ممیزی تکمیلی — ۱ ژانویهٔ ۲۰۲۷
 
-### تعمیرِ شبکه و پاک‌سازی
-- دکمهٔ «تعمیرِ اینترنت»: تونل را می‌بندد، پراکسیِ قبلی را فقط وقتی هنوز تنظیمِ خودِ شبگرد باشد برمی‌گرداند، کش DNS را خالی می‌کند و اگر Game Boost ناقص مانده باشد برای بازیابی UAC می‌گیرد. پراکسیِ دستیِ جدید دست‌نخورده می‌ماند.
-- «ریستِ کاملِ شبکه»: Winsock و پشتهٔ TCP/IP را بازنشانی می‌کند (ممکن است IP ثابت را تغییر دهد؛ ری‌استارت لازم است).
-- متنِ حریم خصوصی به‌روز شد (اتصال به سرویس‌های بیرونی برای فهرست کانفیگ/تست سرعت/IP).
-- DNS در کانفیگِ xray به `https+local://` تغییر یافت؛ فیلدِ `allowInsecure` از xray حذف شد (اعتبارسنجیِ گواهی اجباری).
+- توقف TUN/Game Boost هنگام Uninstall اکنون از روی پردازه‌های واقعی PowerShell شناسایی می‌شود؛ حذف فقط پس از تأیید پایان cleanup ادامه پیدا می‌کند و در timeout متوقف می‌شود.
+- فراخوانی ابزارهای سیستمی در Game Boost و Uninstaller به مسیرهای مطلق System32 محدود شد تا از PATH hijacking جلوگیری شود.
+- اعتماد updater از Subject گواهی به fingerprint SHA-256 گواهی DER تغییر کرد؛ بدون pin معتبر updater غیرفعال می‌ماند.
+- برآورد فضای Backup هنگام جایگزینی کلیدها اصلاح شد تا مقدار قبلی و جدید دوبار شمرده نشوند.
+- بررسی ایستای تازه برای این مسیرها به `npm run check` افزوده شد.
+
 
 ## 1.44.0
 
@@ -139,3 +163,4 @@
 - انتشارِ اول.
 
 </div>
+

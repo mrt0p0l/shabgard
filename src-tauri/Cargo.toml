@@ -1,6 +1,6 @@
 [package]
 name = "shabgard"
-version = "1.44.1"
+version = "1.44.2"
 edition = "2021"
 description = "شبگرد — کلاینتِ ضدِ سانسور"
 
@@ -12,6 +12,7 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 ureq = { version = "2", features = ["json"] }
 base64 = "0.22"
 url = "2"

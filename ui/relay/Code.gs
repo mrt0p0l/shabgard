@@ -17,10 +17,15 @@ const SKIP_HEADERS = {
 
 function doPost(e) {
   try {
-    var req = JSON.parse(e.postData.contents);
+    var raw = (e && e.postData && e.postData.contents) || "";
+    if (raw.length > 2 * 1024 * 1024) return _json({ e: "request too large" });
+    var req = JSON.parse(raw);
     if (req.k !== AUTH_KEY) return _json({ e: "unauthorized" });
 
-    if (Array.isArray(req.q)) return _doBatch(req.q);
+    if (Array.isArray(req.q)) {
+      if (req.q.length > 32) return _json({ e: "batch too large" });
+      return _doBatch(req.q);
+    }
     return _doSingle(req);
 
   } catch (err) {
@@ -38,6 +43,7 @@ function _doSingle(req) {
   var resp = UrlFetchApp.fetch(WORKER_URL, {
     method: "post",
     contentType: "application/json",
+    headers: { "x-relay-auth": AUTH_KEY },
     payload: JSON.stringify(payload),
     muteHttpExceptions: true,
     followRedirects: true
@@ -70,6 +76,7 @@ function _doBatch(items) {
         url: WORKER_URL,
         method: "post",
         contentType: "application/json",
+        headers: { "x-relay-auth": AUTH_KEY },
         payload: JSON.stringify(payload),
         muteHttpExceptions: true,
         followRedirects: true

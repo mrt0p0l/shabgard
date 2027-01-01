@@ -13,6 +13,11 @@ async fn list_servers(subs: Vec<String>, manual: Vec<String>, game: Option<bool>
 #[tauri::command]
 async fn test_all(app: tauri::AppHandle, links: Vec<String>, ping_only: Option<bool>) -> Vec<(i32, i32, i32)> {
     use tauri::Emitter;
+    // Reserve/reset synchronously before spawn_blocking. If the user presses
+    // Stop immediately, the cancellation cannot be erased by worker startup.
+    if !engine::begin_test() {
+        return vec![(-2, 0, 0); links.len()];
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let app2 = app.clone();
         engine::test_batch(&links, ping_only.unwrap_or(false), move |i, ping, kbps| {
@@ -33,6 +38,17 @@ async fn connect(link: String, fragment: bool, bypass: Option<bool>, carrier: Op
 #[tauri::command]
 fn cancel_connect() {
     engine::cancel_connect();
+}
+
+// Stop testing is independent from stopping the active VPN session.
+#[tauri::command]
+fn cancel_test() {
+    engine::cancel_test();
+}
+
+#[tauri::command]
+fn cancel_core_install() {
+    engine::cancel_core_install();
 }
 
 // رله‌ی بلک‌اوت — تونل از مسیرِ گوگل + کلادفلرِ خودِ کاربر
@@ -63,10 +79,23 @@ fn cores_status() -> Vec<String> { engine::missing_cores() }
 
 // دانلودِ هسته‌ها داخلِ خودِ اپ (وقتی نصاب نتوانسته از GitHub بگیرد)
 #[tauri::command]
-async fn install_cores() -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(engine::install_cores)
-        .await
-        .map_err(|e| e.to_string())?
+async fn install_cores(app: tauri::AppHandle) -> Result<String, String> {
+    use tauri::Emitter;
+    engine::begin_core_install()?;
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        engine::install_cores_with_progress(|core, downloaded, total| {
+            let percent = total.filter(|n| *n > 0).map(|n| (downloaded.min(n) as f64 / n as f64) * 100.0);
+            let _ = app2.emit("core_install_progress", serde_json::json!({
+                "core": core,
+                "downloaded": downloaded,
+                "total": total,
+                "percent": percent,
+            }));
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -138,6 +167,11 @@ async fn warp_scan(count: Option<usize>) -> Result<String, String> {
 #[tauri::command]
 async fn uwp_exempt() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(engine::uwp_exempt).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn uwp_exempt_restore() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(engine::uwp_exempt_restore).await.map_err(|e| e.to_string())?
 }
 
 // پس‌دادنِ حافظه‌ی بلااستفاده به ویندوز (وقتی پنجره مخفی می‌شود)
@@ -248,7 +282,7 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
         pid = installer_pid,
         exe = exe_path.display().to_string().replace('\'', "''")
     );
-    let mut wcmd = std::process::Command::new("powershell");
+    let mut wcmd = std::process::Command::new(engine::system_powershell_path());
     wcmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &watcher]);
     #[cfg(target_os = "windows")]
     {
@@ -599,9 +633,8 @@ fn main() {
         "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
         "--disable-gpu --disable-gpu-compositing --disable-software-rasterizer          --renderer-process-limit=1 --disable-dev-shm-usage          --disable-features=AudioServiceOutOfProcess,CalculateNativeWinOcclusion          --js-flags=--max-old-space-size=96",
     );
-    // هسته‌های توکار را همین اول (قبل از پنجره و هر فرمانِ رابط) آماده کن تا هیچ
-    // درخواستِ تست/اتصالی قبل از وجودِ xray/sing-box اجرا نشود. اگر همه سرِ جایشان
-    // باشند فقط ۵ تا metadata است (چند میلی‌ثانیه).
+    // پوشهٔ هسته‌ها را زود بساز؛ فایل‌های Xray و sing-box در بستهٔ سورس
+    // تعبیه نشده‌اند و پیش از اتصال از مسیر نصبِ امن دریافت می‌شوند.
     engine::ensure_cores();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -630,8 +663,12 @@ fn main() {
                     if nums.len() == 4 {
                         let (x, y, wd, ht) = (nums[0], nums[1], nums[2], nums[3]);
                         // فقط اگر کاملاً داخل یک مانیتور است — وگرنه پیش‌فرض
-                        let on_screen = x > -200 && y > -200 && wd > 300 && ht > 300;
-                        if on_screen { let _ = w.set_position(tauri::LogicalPosition::new(x, y)); }
+                        // outer_position/inner_size are physical pixels; restore them in the same unit.
+                        let on_screen = x > -200 && y > -200 && wd > 300 && ht > 300 && wd < 10000 && ht < 10000;
+                        if on_screen {
+                            let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+                            let _ = w.set_size(tauri::PhysicalSize::new(wd as u32, ht as u32));
+                        }
                     }
                 }
             }
@@ -715,7 +752,7 @@ fn main() {
         })
                     .invoke_handler(tauri::generate_handler![
                 opts_state,
-                            list_servers, cores_status, install_cores, test_all, take_failover, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_vpeen, vpeen_locations, vpeen_ping, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, repair_network, list_apps, check_update, update_notes, install_update, get_app_version, detect_net, exit_info, analyze_net
+                            list_servers, cores_status, install_cores, cancel_core_install, test_all, take_failover, connect, connect_tun, connect_relay, cancel_connect, cancel_test, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_vpeen, vpeen_locations, vpeen_ping, connect_gool, warp_scan, route_advice, uwp_exempt, uwp_exempt_restore, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, repair_network, list_apps, check_update, update_notes, install_update, get_app_version, detect_net, exit_info, analyze_net
         ])
         .run(tauri::generate_context!())
         .expect("error running shabgard");

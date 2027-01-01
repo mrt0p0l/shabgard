@@ -1,9 +1,11 @@
 {
   "name": "shabgard",
-  "version": "1.44.1",
+  "version": "1.44.2",
   "private": true,
   "scripts": {
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "check": "node scripts/check-source.mjs && node scripts/test-relay.mjs",
+    "test:relay": "node scripts/test-relay.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",

@@ -42,17 +42,17 @@ const I18N = {
     please_wait:"لطفاً صبر کن…", failed:"ناموفق:", run_test_first:"اول «تست همه» را بزن", sub_added:"ساب اضافه شد", copied:"کپی شد", relay_conn_ok:"رله وصل شد", relay_conn_off:"رله قطع شد", gas_fill_first:"اول «کلید» (مرحله ۱) و «آدرسِ Worker» (مرحله ۲) را پر کن…", press_test:"«تست همه» را بزن", loading:"در حال بارگذاری…",
     your_net:"نتِ تو:", frag_on:"Fragment روشن شد", frag_off:"Fragment خاموش شد", copy_fail:"کپی نشد — متن را دستی انتخاب کن", need_key_sid:"کلید (۱) و Script ID (۳) لازم است", relay_saved:"رله ذخیره شد — حالا از دکمه‌ی بالا وصل شو", log_empty:"هنوز چیزی نیست…", fetching_servers:"در حال گرفتنِ سرورها…", fetch_fail:"گرفتن نشد:",
     mode_lbl:"حالت:", mode_proxy:"پراکسیِ سیستم (فقط مرورگر)", mode_tun:"TUN — همه‌ی برنامه‌ها (پیشنهادی)", mode_game:"گیم (کم‌تأخیر)",
-    mode_hint_proxy:"فقط مرورگر و برنامه‌هایی که پراکسی را می‌خوانند. دیسکورد (صدا)، بازی‌ها و اپ‌های Store از این راه کار نمی‌کنند — برای آن‌ها TUN را بزن.", mode_hint_tun:"همه‌ی برنامه‌ها (بازی، تلگرام و…) از تونل می‌روند. نیاز به دسترسیِ ادمین (پنجره‌ی UAC Yes).", mode_hint_game:"⚠ عبور از VPN همیشه چند میلی‌ثانیه اضافه می‌کند؛ فقط وقتی پینگ را کم می‌کند که ISP مسیرِ مستقیم را کند کرده باشد (اپ بعدِ اتصال هر دو را می‌سنجد و می‌گوید کدام بهتر است). گیم‌بوست: کاهشِ تأخیر، نگه‌داشتنِ موقتِ آپدیت‌های ویندوز و آزادسازیِ پهنای باند برای بازی (موقعِ قطع همه برمی‌گردد). کلِ ترافیک از تونل؛ نیاز به ادمین (UAC Yes).",
+    mode_hint_proxy:"فقط مرورگر و برنامه‌هایی که پراکسی را می‌خوانند. دیسکورد (صدا)، بازی‌ها و اپ‌های Store از این راه کار نمی‌کنند — برای آن‌ها TUN را بزن.", mode_hint_tun:"همه‌ی برنامه‌ها (بازی، تلگرام و…) از تونل می‌روند. نیاز به دسترسیِ ادمین (UAC). توجه: تا زمانِ آزمون کامل WFP، kill-switch و جلوگیری از نشت DNS/IPv6 تضمین‌شده نیست.", mode_hint_game:"⚠ عبور از VPN همیشه چند میلی‌ثانیه اضافه می‌کند؛ فقط وقتی پینگ را کم می‌کند که ISP مسیرِ مستقیم را کند کرده باشد (اپ بعدِ اتصال هر دو را می‌سنجد و می‌گوید کدام بهتر است). گیم‌بوست: کاهشِ تأخیر، نگه‌داشتنِ موقتِ آپدیت‌های ویندوز و آزادسازیِ پهنای باند برای بازی (موقعِ قطع همه برمی‌گردد). کلِ ترافیک از تونل؛ نیاز به ادمین (UAC Yes).",
     game_exe_lbl:"بازی‌های محبوب خودکار تشخیص داده و اولویت‌شان بالا می‌رود. اگر بازیت در لیست نبود، اسمِ پروسه‌اش را اینجا بنویس (اختیاری).",
     tun_starting:"در حال بالا آوردنِ تونل… (پنجره‌ی ادمین را تأیید کن)", game_starting:"در حال آماده‌سازیِ حالتِ گیم… (پنجره‌ی ادمین را تأیید کن)", tun_connected:"TUN متصل — کلِ سیستم از تونل", game_connected:"گیم متصل — کلِ سیستم از تونل",
     cancelled:"کنسل شد", cancel_hint:"برای کنسل، دکمه را دوباره بزن",
     stop_test:"توقفِ تست", test_stopped:"تست متوقف شد",
     relay_starting:"در حال بالا آوردنِ رله… (چند ثانیه؛ اولین بار گواهی هم نصب می‌شود)", relay_on_hint:"همه‌ی ترافیکِ مرورگر از رله می‌رود",
-    ae_desc:"اتصال به شبکهٔ رایگانِ VeePN (همان شبکهٔ افزونهٔ مرورگر). بدونِ اکانت و بدونِ ثبت‌نام کار می‌کند؛ سرورها و کلیدها خودکار گرفته می‌شوند و یک پراکسیِ محلی می‌سازد. فقط دکمه را بزن.",
+    ae_desc:"اتصال به شبکهٔ رایگانِ VeePN (همان شبکهٔ افزونهٔ مرورگر). بدونِ اکانت و ثبت‌نام کار می‌کند؛ سرورها و کلیدها خودکار گرفته می‌شوند. توجه حریم خصوصی: شناسهٔ نصبِ پایدار، نسخهٔ برنامه، نام دستگاه و منطقهٔ زمانی برای APIهای VeePN ارسال می‌شود؛ توکن و اطلاعات ورود سرور نیز فعلاً به‌صورت متنِ ساده در پروفایل ویندوز ذخیره می‌شوند.",
     ae_state0:"VPeeN آماده است", ae_hint0:"برای اتصال دکمه را بزن", ae_connect:"اتصال VPeeN", ae_disconnect:"قطعِ VPeeN",
     ae_on:"VPeeN متصل است", ae_on_hint:"همه‌ی ترافیکِ مرورگر از VPeeN می‌رود",
     ae_starting:"در حال گرفتنِ سرور از VeePN… (چند ثانیه)", ae_conn_ok:"VPeeN وصل شد", ae_conn_off:"VPeeN قطع شد",
-    ae_note:"بارِ اول چند ثانیه طول می‌کشد (گرفتنِ توکن و سرورها از VeePN). اگر سرورِ فعلی جواب ندهد، خودکار سرورِ بعدی امتحان می‌شود. در حالتِ TUN همهٔ برنامه‌های سیستم از VPeeN می‌روند (پنجرهٔ ادمین/UAC می‌خواهد) و بعد از قطع، مسیرها و DNS تمیز می‌شوند.",
+    ae_note:"بارِ اول چند ثانیه طول می‌کشد (گرفتنِ توکن و سرورها از VeePN). اگر سرورِ فعلی جواب ندهد، خودکار سرورِ بعدی امتحان می‌شود. حالتِ TUN دسترسی ادمین می‌خواهد؛ توجه: تا زمانِ تکمیل و آزمونِ WFP، kill-switch و جلوگیریِ کامل از نشت DNS/IPv6 تضمین‌شده نیست.",
     ae_mode_lbl:"حالتِ اتصال", ae_mode_proxy:"پراکسیِ سیستم (فقط مرورگر)", ae_mode_tun:"TUN — همه‌ی برنامه‌ها",
     ae_servers:"سرورها", ae_auto:"خودکار (بهترین منطقه)", ae_ping_btn:"تستِ پینگ", ae_pinging:"در حال تستِ پینگ…",
     ae_loc_hint:"یک سرور انتخاب کن (اگر هیچ‌کدام را انتخاب نکنی، خودکار بهترین منطقه انتخاب می‌شود). دابل‌کلیک = اتصال.",
@@ -61,15 +61,17 @@ const I18N = {
     matching_net:"در حال تطبیق با نتِ تو…", matched_n:"{n} کانفیگِ مناسبِ نتِ تو از {all} تا (صرفه‌جویی در دیتا)",
     applied:"اعمال شد", not_applied:"اعمال نشد", mux_on:"Mux روشن شد — صفحه‌های پر درخواست سریع‌تر باز می‌شوند (دانلود کمی کندتر)", mux_off:"Mux خاموش شد — بهترین حالت برای دانلود و استریم", frag_no_effect:"این پروتکل خودش لایه‌ی ضدفیلتر دارد (obfs/پدینگ/دست‌دهی QUIC)؛ Fragment روی آن اثری ندارد. Fragment روی VLESS/VMess/Trojan/SS کار می‌کند.", conn_lost:"اتصال قطع شد — دوباره وصل شو",
     an_title:"تحلیلِ نت", an_hint:"می‌فهمد نتِ تو چطور فیلتر شده و چه نوع کانفیگی رویش بهتر کار می‌کند.",
-    an_running:"در حال تحلیلِ نت… (چند ثانیه)", an_yes:"باز است", an_no:"بسته/محدود",
-    an_udp:"عبورِ UDP", an_quic:"QUIC (پورت ۴۴۳ روی UDP)", an_sni:"فیلترینگ روی SNI",
-    an_clean:"تمیز", an_dpi:"DPI فعال", an_dns:"سلامتِ DNS", an_poisoned:"مسموم",
+    an_running:"در حال تحلیلِ نت… (چند ثانیه)", an_yes:"پاسخ داد", an_no:"در این آزمون پاسخی نبود", an_unknown:"هنوز آزمایش نشده",
+    an_udp:"پاسخ DNS روی UDP/53", an_quic:"QUIC (پورت ۴۴۳ روی UDP)", an_sni:"ناهنجاری TLS بین دامنه‌ها",
+    an_clean:"ناهنجاری دیده نشد", an_dpi:"احتمالِ فیلترِ دامنه‌ای", an_dns:"پاسخ خصوصی/مشکوک DNS", an_poisoned:"مشکوک",
     an_cdn:"دسترسی به کلادفلر", an_ports:"پورت‌های باز", an_advice:"نتیجه برای تو:",
-    adv_udp_ok:"UDP باز است hysteria2/tuic بهترین گزینه‌اند (کم‌ترین پینگ و پکت‌لاس؛ عالی برای بازی).",
-    adv_udp_limited:"UDP محدود است (QUIC رد نشد) hysteria2/tuic ممکن است کار نکند؛ روی reality/TLS بمان.",
+    adv_udp_confirmed:"DNS روی UDP و دست‌دهی واقعی QUIC هر دو پاسخ دادند؛ با این حال سرور Hysteria2/TUIC موردنظرت را جداگانه تست کن.",
+    adv_udp_limited:"DNS روی UDP پاسخ داد ولی آزمون QUIC شکست خورد؛ Hysteria2/TUIC ممکن است روی این مسیر مشکل داشته باشند.",
     adv_udp_blocked:"UDP بسته است hysteria2/tuic کار نمی‌کند؛ فقط کانفیگ‌های TCP (reality یا ws-tls).",
-    adv_sni_dpi:"فیلترینگ روی SNI فعال است کانفیگِ REALITY استفاده کن یا Fragment را روشن کن.",
-    adv_dns_poison:"DNSِ نتت مسموم است DNSِ رمزی لازم است؛ اپ خودش این کار را می‌کند.",
+    adv_udp_unverified:"آزمون DNS روی UDP پاسخی نگرفت؛ این به‌تنهایی ثابت نمی‌کند UDP یا همهٔ پروتکل‌های UDP بسته‌اند. سرور را جداگانه تست کن.",
+    adv_udp_dns_only:"فقط DNS روی UDP/53 پاسخ داد؛ این، بازبودن UDP برای QUIC یا Hysteria2/TUIC را ثابت نمی‌کند. سرور واقعی را تست کن.",
+    adv_sni_anomaly:"TLS به Cloudflare موفق شد ولی به YouTube نه؛ این فقط نشانهٔ احتمالی فیلتر دامنه‌ای است و ممکن است از DNS یا اختلال همان میزبان هم باشد.",
+    adv_dns_suspect:"DNS سیستم برای یک دامنهٔ عمومی، IP خصوصی/رزروشده برگرداند. این می‌تواند از فیلتر DNS، captive portal یا DNS محلی باشد؛ به‌تنهایی اثبات مسمومیت نیست.",
     adv_no_443:"پورت ۴۴۳ مستقیم بسته است کانفیگ روی پورت‌های دیگر (۸۰/۸۰۸۰/۲۰۵۳) را امتحان کن.",
     adv_cdn_ok:"IPهای کلادفلر جواب می‌دهند کانفیگ‌های CDN/Worker روی نتت خوب کار می‌کنند.",
     bw_now:"مصرفِ لحظه‌ای", bw_cap:"ظرفیتِ خطِ تو: ↓{d} / ↑{u} مگابیت", bw_cap_none:"برای اندازه‌گیریِ ظرفیت، دکمه‌ی صاعقه را بزن",
@@ -82,20 +84,21 @@ const I18N = {
     exit_iran_warn:"⚠ خروجی داخلِ ایران است — فیلترشکنی نمی‌شود:",
     t_conn:"اتصال", t_lat:"تأخیر", t_srv:"سرورها", t_act:"فعالیتِ اینترنت", ms:"ms",
     up:"آپلود", down:"دانلود", act_empty:"هنوز سایتی باز نشده", act_off:"برای دیدنِ فعالیت وصل شو",
-    set_apps:"اپ‌های ویندوز", uwp_fix:"بازکردنِ اپ‌های ویندوز",
-    uwp_note:"اپ‌های Microsoft Store داخلِ قفلِ ویندوزند و به پراکسیِ محلی وصل نمی‌شوند. یک‌بار این را بزن تا باز شوند (نیاز به ادمین).",
-    uwp_working:"در حال باز کردنِ اپ‌های ویندوز… (پنجره‌ی ادمین را تأیید کن)", uwp_done:"✅ اپ‌های ویندوز باز شدند — Store را دوباره باز کن",
+    set_apps:"اپ‌های ویندوز", uwp_fix:"بازکردنِ اپ‌های ویندوز", uwp_restore:"بازگردانی معافیت‌های اضافه‌شده",
+    uwp_note:"این کار برای همهٔ بسته‌های Appx فعلی معافیت loopback می‌سازد و محدودیت جداسازی شبکهٔ AppContainer را برای آن‌ها کاهش می‌دهد. فقط موارد جدید ثبت می‌شوند و با دکمهٔ بازگردانی حذف می‌شوند. فقط در صورت نیاز اجرا کن؛ نیاز به ادمین دارد.",
+    uwp_working:"در حال بازکردن اپ‌های ویندوز… پنجرهٔ ادمین را تأیید کن", uwp_done:"✅ معافیت‌های جدید ثبت شد؛ Store را دوباره باز کن",
+    uwp_restore_working:"در حال بازگردانی معافیت‌های شبگرد…", uwp_restore_done:"✅ معافیت‌هایی که شبگرد اضافه کرده بود حذف شدند",
     set_start:"شروعِ خودکار", set_start_lbl:"با روشن شدنِ ویندوز اجرا شود (در سینی)",
     start_on:"شروعِ خودکار روشن شد", start_off:"شروعِ خودکار خاموش شد",
     set_title:"تنظیمات", set_theme:"ظاهر", set_lang:"زبان", set_openlog:"نمایشِ لاگ", theme_set:"ظاهر عوض شد:",
     isp_pick:"نتِ خودت را انتخاب کن", isp_pick_hint:"تشخیصِ خودکار گاهی اشتباه می‌کند (مثلاً سامانتل روی خطِ رایتل است). نتِ درستت را بزن:", log_title:"لاگِ پشت‌صحنه", ready:"آماده",
     priv_title:"حریم خصوصی",
-    priv_note:"شبگرد حساب و آنالیتیکس ندارد، اما برای دریافتِ کانفیگ، تستِ سرعت و تشخیصِ IP/کشور به سرویس‌های بیرونی وصل می‌شود؛ آن سرویس‌ها IP عمومی و اطلاعاتِ درخواست را می‌بینند. تاریخچهٔ سایت‌ها در لاگِ محلی ذخیره می‌شود و با پاک‌سازی حذف می‌شود؛ فایلِ rollbackِ Game Boost تا بازیابیِ تنظیمات نگه داشته می‌شود.",
+    priv_note:"شبگرد حساب و آنالیتیکس ندارد، اما برای دریافتِ کانفیگ، تستِ سرعت و تشخیصِ IP/کشور به سرویس‌های بیرونی وصل می‌شود؛ آن سرویس‌ها IP عمومی و اطلاعاتِ درخواست را می‌بینند. تاریخچهٔ سایت‌ها و داده‌های رابط با پاک‌سازی حذف می‌شوند؛ فایل‌های بازیابیِ Game Boost و معافیت‌های UWP تا زمانِ بازگردانی نگه داشته می‌شوند.",
     priv_wipe:"پاک‌کردنِ داده‌های من", priv_done:"🧹 پاک شد — {n} فایل ({kb} KB)",
     upd_title:"به‌روزرسانی", upd_latest:"شبگرد {v} — به‌روز است ✅",
     upd_available:"نسخهٔ جدید {v} موجود است", upd_install:"دانلود و نصب",
     upd_downloading:"در حال دانلود… (چند دقیقه)", upd_check_fail:"بررسیِ به‌روزرسانی ناموفق (اینترنت؟)",
-    tools_title:"ابزارهای گیمینگ", tools_note:"فیکسِ دیسکورد، شتاب‌دهندهٔ دانلود، تستِ نشتِ DNS — با یک کلیک.", discord_fix:"فیکسِ دیسکورد (صدا)", dl_accel:"شتاب‌دهندهٔ دانلود", dns_test:"تستِ نشتِ DNS", data_title:"پشتیبان / بازیابی", data_note:"همهٔ تنظیمات، ساب‌ها، کانفیگ‌ها و قاعده‌های برنامه را در یک فایل ذخیره یا از آن بازیابی کن (برای انتقال به PC دیگر).", export_btn:"خروجی (Export)", import_btn:"ورودی (Import)",
+    tools_title:"ابزارهای گیمینگ", tools_note:"فیکسِ دیسکورد، شتاب‌دهندهٔ دانلود، تستِ نشتِ DNS — با یک کلیک.", discord_fix:"فیکسِ دیسکورد (صدا)", dl_accel:"شتاب‌دهندهٔ دانلود", dns_test:"تستِ نشتِ DNS", data_title:"پشتیبان / بازیابی", data_note:"پشتیبان شامل تنظیمات WebView، لینک‌های اشتراک و کانفیگ‌های دستی است؛ ممکن است لینک‌ها حاوی توکن و رمز سرور باشند، پس مثل رمز نگهش دار. کلید Relay و فایل‌های داخلی WARP/VPeeN داخلش نیستند. بازیابی با تنظیمات فعلی ادغام می‌شود.", export_btn:"خروجی (Export)", import_btn:"ورودی (Import)",
     pa_title:"کنترلِ برنامه‌ها",
     pa_hint:"برای هر برنامه یک حالت انتخاب کن: از تونل، مستقیم، یا بلاک.",
     pa_proxy:"از تونل", pa_direct:"مستقیم", pa_block:"بلاک", pa_gaming_applied:"{n} برنامهٔ گیمینگ به «از تونل» تنظیم شد — برای واقعی‌شدن، حالتِ TUN/گیم را روشن کن",
@@ -140,16 +143,16 @@ const I18N = {
     please_wait:"Please wait…", failed:"Failed:", run_test_first:"Run Test all first", sub_added:"Subscription added", copied:"Copied", relay_conn_ok:"Relay connected", relay_conn_off:"Relay disconnected", gas_fill_first:"Fill the key (step 1) and Worker address (step 2) first…", press_test:"press Test all", loading:"Loading…",
     your_net:"Your net:", frag_on:"Fragment enabled", frag_off:"Fragment disabled", copy_fail:"Copy failed — select the text manually", need_key_sid:"Key (1) and Script ID (3) required", relay_saved:"Relay saved — now connect from the button above", log_empty:"Nothing yet…", fetching_servers:"Fetching servers…", fetch_fail:"Fetch failed:",
     mode_lbl:"Mode:", mode_proxy:"System proxy (browser only)", mode_tun:"TUN — all apps (recommended)", mode_game:"Game (low latency)",
-    mode_hint_proxy:"Only the browser and proxy-aware apps. Discord voice, games and Store apps will NOT work this way — use TUN for those.", mode_hint_tun:"All apps (games, Telegram, …) go through the tunnel. Needs admin (accept the UAC prompt Yes).", mode_hint_game:"Lowest ping and packet-loss for gaming; all traffic via the tunnel. Needs admin (UAC Yes). Find the best server with Test all.",
+    mode_hint_proxy:"Only the browser and proxy-aware apps. Discord voice, games and Store apps will NOT work this way — use TUN for those.", mode_hint_tun:"All apps (games, Telegram, …) go through the tunnel. Needs admin (UAC). Note: a fail-closed kill switch and complete DNS/IPv6 leak protection are not guaranteed until Windows WFP handling is fully tested.", mode_hint_game:"Lowest ping and packet-loss for gaming; all traffic via the tunnel. Needs admin (UAC Yes). Find the best server with Test all.",
     tun_starting:"Bringing up the tunnel… (accept the admin prompt)", game_starting:"Preparing Game mode… (accept the admin prompt)", tun_connected:"TUN connected — whole system via tunnel", game_connected:"Game connected — whole system via tunnel", game_exe_lbl:"Popular games are auto-detected and prioritized. If yours isn't listed, add its process name here (optional).",
     cancelled:"Cancelled", cancel_hint:"Press the button again to cancel",
     stop_test:"Stop test", test_stopped:"Test stopped",
     relay_starting:"Bringing up the relay… (a few seconds; first run also installs the certificate)", relay_on_hint:"All browser traffic goes through the relay",
-    ae_desc:"Connect to the free VeePN network (the same network the browser extension uses). No account and no sign-up needed; servers and keys are fetched automatically and a local proxy is created. Just press the button.",
+    ae_desc:"Connect to the free VeePN network (the same network the browser extension uses). No account or sign-up is needed. Privacy notice: a persistent installation ID, app version, device name and time zone are sent to VeePN APIs; the access token and temporary server credentials are currently stored in plaintext in your Windows user profile.",
     ae_state0:"VPeeN is ready", ae_hint0:"Press the button to connect", ae_connect:"Connect VPeeN", ae_disconnect:"Disconnect VPeeN",
     ae_on:"VPeeN connected", ae_on_hint:"All browser traffic goes through VPeeN",
     ae_starting:"Fetching a server from VeePN… (a few seconds)", ae_conn_ok:"VPeeN connected", ae_conn_off:"VPeeN disconnected",
-    ae_note:"The first run takes a few seconds (fetching the token and servers from VeePN). If the current server fails, the next server is tried automatically. In TUN mode all apps go through VPeeN (asks for admin/UAC), and after disconnect routes and DNS are cleaned up.",
+    ae_note:"The first run takes a few seconds (fetching the token and servers from VeePN). If the current server fails, the next server is tried automatically. TUN needs admin/UAC. Note: until Windows WFP handling is fully tested, a fail-closed kill switch and complete DNS/IPv6 leak protection are not guaranteed.",
     ae_mode_lbl:"Connection mode", ae_mode_proxy:"System proxy (browser only)", ae_mode_tun:"TUN — all apps",
     ae_servers:"Servers", ae_auto:"Auto (best region)", ae_ping_btn:"Test ping", ae_pinging:"Testing ping…",
     ae_loc_hint:"Pick a server (if none is picked, the best region is chosen automatically). Double-click = connect.",
@@ -158,15 +161,17 @@ const I18N = {
     matching_net:"Matching to your network…", matched_n:"{n} configs match your network out of {all} (saves data)",
     applied:"applied", not_applied:"not applied", mux_on:"Mux on — request-heavy pages open faster (downloads a bit slower)", mux_off:"Mux off — best for downloads and streaming", frag_no_effect:"This protocol has its own anti-DPI layer (obfs/padding/QUIC handshake) — Fragment has no effect on it. Fragment works on VLESS/VMess/Trojan/SS.", conn_lost:"Connection lost — connect again",
     an_title:"Network analysis", an_hint:"Finds out how your network is filtered and which config types work best on it.",
-    an_running:"Analyzing your network… (a few seconds)", an_yes:"Open", an_no:"Blocked/limited",
-    an_udp:"UDP passes", an_quic:"QUIC (UDP port 443)", an_sni:"SNI filtering",
-    an_clean:"Clean", an_dpi:"DPI active", an_dns:"DNS integrity", an_poisoned:"Poisoned",
+    an_running:"Analyzing your network… (a few seconds)", an_yes:"Responded", an_no:"No response in this test", an_unknown:"Not tested yet",
+    an_udp:"DNS response on UDP/53", an_quic:"QUIC (UDP port 443)", an_sni:"Domain-specific TLS anomaly",
+    an_clean:"No anomaly detected", an_dpi:"Possible domain filtering", an_dns:"Private / suspicious DNS answer", an_poisoned:"Suspicious",
     an_cdn:"Cloudflare reachable", an_ports:"Open ports", an_advice:"What this means for you:",
-    adv_udp_ok:"UDP is open hysteria2/tuic are your best choice (lowest ping and packet loss; great for gaming).",
-    adv_udp_limited:"UDP is limited (QUIC didn't pass) hysteria2/tuic may not work; stick to reality/TLS.",
+    adv_udp_confirmed:"DNS over UDP and a real QUIC handshake both responded; still test the actual Hysteria2/TUIC server you plan to use.",
+    adv_udp_limited:"DNS over UDP responded but the QUIC test failed; Hysteria2/TUIC may have trouble on this path.",
     adv_udp_blocked:"UDP is blocked hysteria2/tuic won't work; use TCP configs only (reality or ws-tls).",
-    adv_sni_dpi:"SNI-based filtering is active use a REALITY config or turn Fragment on.",
-    adv_dns_poison:"Your DNS is poisoned encrypted DNS is required; the app already does this.",
+    adv_udp_unverified:"The UDP DNS probe got no response; that alone does not prove UDP or all UDP protocols are blocked. Test a real server individually.",
+    adv_udp_dns_only:"Only DNS on UDP/53 responded; this does not prove QUIC or Hysteria2/TUIC will work. Test the actual server.",
+    adv_sni_anomaly:"TLS to Cloudflare worked but TLS to YouTube did not. This is only a possible domain-filtering signal; DNS or a host-specific outage can produce the same result.",
+    adv_dns_suspect:"System DNS returned a private or reserved IP for a public domain. This may indicate DNS filtering, a captive portal, or local DNS policy; it does not prove poisoning.",
     adv_no_443:"Port 443 is blocked directly try configs on other ports (80/8080/2053).",
     adv_cdn_ok:"Cloudflare IPs respond CDN/Worker configs work well on your network.",
     bw_now:"Live usage", bw_cap:"Your line: ↓{d} / ↑{u} Mb/s", bw_cap_none:"Press the bolt to measure your line speed",
@@ -181,20 +186,21 @@ const I18N = {
     up:"Upload", down:"Download", act_empty:"Nothing opened yet", act_off:"Connect to see activity",
     fix_title:"Troubleshooting", fix_note:"If internet breaks after Shabgard, Repair disconnects the tunnel, restores the previous proxy only while the system proxy is still the one Shabgard set, flushes DNS, and requests admin permission only when leftover Game Boost changes need recovery. A proxy you changed manually is left untouched. Full reset resets Winsock and TCP/IP; it may change static IP or manual network settings, and Windows restart is required.",
     fix_btn:"Repair internet", fix_deep:"Full network reset", fix_sure:"Click again to confirm", fix_ok:"✅ Repaired", fix_restart:"✅ Done — restart Windows",
-    set_apps:"Windows apps", uwp_fix:"Unblock Windows apps",
-    uwp_note:"Microsoft Store apps are sandboxed by Windows and cannot reach the local proxy. Run this once to allow them (needs admin).",
-    uwp_working:"Unblocking Windows apps… (accept the admin prompt)", uwp_done:"✅ Windows apps unblocked — reopen the Store",
+    set_apps:"Windows apps", uwp_fix:"Allow Windows apps", uwp_restore:"Restore added exemptions",
+    uwp_note:"This adds loopback exemptions for all currently installed Appx packages, reducing their AppContainer network isolation. Shabgard tracks only entries it newly adds and can remove those exact entries with Restore. Use only when needed; Administrator access is required.",
+    uwp_working:"Allowing Windows apps… accept the admin prompt", uwp_done:"✅ New exemptions added — reopen the Store",
+    uwp_restore_working:"Restoring Shabgard loopback exemptions…", uwp_restore_done:"✅ Loopback exemptions added by Shabgard were removed",
     set_start:"Startup", set_start_lbl:"Launch when Windows starts (to tray)",
     start_on:"Autostart enabled", start_off:"Autostart disabled",
     set_title:"Settings", set_theme:"Appearance", set_lang:"Language", set_openlog:"Show log", theme_set:"Theme:",
     isp_pick:"Pick your network", isp_pick_hint:"Auto-detection is sometimes wrong (e.g. SamanTel runs on Rightel's network). Pick your real network:", log_title:"Backstage log", ready:"Ready",
     priv_title:"Privacy",
-    priv_note:"Shabgard has no account system or analytics, but it contacts third-party services for public config lists, speed tests, and IP/country lookup. Those services can see your public IP and request metadata. Website activity is kept in a local log and can be wiped; a pending Game Boost rollback snapshot is retained until system recovery.",
+    priv_note:"Shabgard has no account system or analytics, but it contacts third-party services for public config lists, speed tests, and IP/country lookup. Those services can see your public IP and request metadata. Website activity and UI data can be wiped; pending Game Boost rollback data and UWP loopback recovery records are retained until restored.",
     priv_wipe:"Wipe my data", priv_done:"🧹 Wiped — {n} files ({kb} KB)",
     upd_title:"Updates", upd_latest:"Shabgard {v} — up to date ✅",
     upd_available:"New version {v} available", upd_install:"Download & install",
     upd_downloading:"Downloading… (a few minutes)", upd_check_fail:"Update check failed (offline?)",
-    tools_title:"Gaming tools", tools_note:"Discord fix, download accelerator, DNS leak test — one click.", discord_fix:"Discord voice fix", dl_accel:"Download accelerator", dns_test:"DNS leak test", data_title:"Backup / Restore", data_note:"Save all settings, subs, configs and app rules to a file, or restore from one (move to another PC).", export_btn:"Export", import_btn:"Import",
+    tools_title:"Gaming tools", tools_note:"Discord fix, download accelerator, DNS leak test — one click.", discord_fix:"Discord voice fix", dl_accel:"Download accelerator", dns_test:"DNS leak test", data_title:"Backup / Restore", data_note:"The backup includes WebView preferences, subscription URLs and manual configs; these may contain server passwords or tokens, so protect the file like a password. Relay credentials and WARP/VPeeN runtime files are excluded. Restore merges with current settings.", export_btn:"Export", import_btn:"Import",
     pa_title:"Per-app control",
     pa_hint:"Pick a mode for each app: via tunnel, direct, or blocked.",
     pa_proxy:"via tunnel", pa_direct:"direct", pa_block:"block", pa_gaming_applied:"{n} gaming apps set to via-tunnel — turn on TUN/Game mode for them to actually use it",
@@ -380,7 +386,7 @@ function mock(cmd, args) {
 
 // ---------- وضعیت ----------
 // open = کشورهایی که ردیفشان باز است (مثلِ ویندسکرایب — همهٔ سرورهای آن کشور دیده می‌شود)
-const S = { sel:null, onId:null, connected:false, busy:false, rows:[], filter:"", isp:"", detectedIsp:"", ip:"", selCc:"", selBestPing:null, exitInfo:null, testLinks:null, connectedAt:null, testing:false, usage:null, act:null, rate:null, prevU:null, livePing:null, open:new Set(), page:new Map(),
+const S = { sel:null, onId:null, connected:false, busy:false, rows:[], filter:"", isp:"", detectedIsp:"", ip:"", selCc:"", selBestPing:null, exitInfo:null, testLinks:null, connectedAt:null, testing:false, installingCores:false, usage:null, act:null, rate:null, prevU:null, livePing:null, open:new Set(), page:new Map(),
   vpLocs:null, vpPing:{}, vpPinging:false, vpAutoPing:null, vpSel: localStorage.getItem("vp_region") || "", vpOnRegion:null, vpOnMode:null };
 
 // مدتِ اتصال + نشانگرِ Kill Switch (پایینِ صفحه)
@@ -1183,12 +1189,53 @@ function selectServer(link) {
   renderHero(); renderList(); updateConnect();
 }
 
+// ---------- نصبِ هسته ----------
+// Release installers bundle pinned cores. This is the verified fallback for
+// source/portable builds and for a damaged or incomplete installation.
+async function installMissingCores(missing) {
+  if (!missing || !missing.length) return;
+  S.installingCores = true;
+  const testButton = $("#btnTest");
+  if (testButton) testButton.textContent = LANG === "fa" ? "لغو دانلود هسته" : "Cancel core download";
+  let unlisten = null;
+  if (TAURI && window.__TAURI__?.event?.listen) {
+    try {
+      unlisten = await window.__TAURI__.event.listen("core_install_progress", (event) => {
+        const d = event.payload || {};
+        const mb = (Number(d.downloaded || 0) / 1048576).toFixed(1);
+        const total = d.total == null ? "" : " / " + (Number(d.total) / 1048576).toFixed(1) + " MB";
+        const pct = d.percent == null ? "" : ` (${Math.round(d.percent)}%)`;
+        status(LANG === "fa" ? `دانلود ${d.core || "هسته"}: ${mb} MB${total}${pct}` : `Downloading ${d.core || "core"}: ${mb} MB${total}${pct}`);
+      });
+    } catch (_) {}
+  }
+  try {
+    status(LANG === "fa" ? "در حال دانلود و اعتبارسنجی هسته‌ها؛ برای لغو دکمهٔ تست را بزن" : "Downloading and verifying cores; press Test to cancel");
+    await call("install_cores");
+    const remains = await call("cores_status");
+    if (remains && remains.length) throw new Error(LANG === "fa" ? `نصب کامل نشد: ${remains.join("، ")}` : `Core installation incomplete: ${remains.join(", ")}`);
+  } finally {
+    S.installingCores = false;
+    if (typeof unlisten === "function") { try { unlisten(); } catch (_) {} }
+    if (testButton) testButton.textContent = S.testing ? t("stop_test") : t("testAll");
+  }
+}
+
 // ---------- اتصال ----------
 // اتصالِ واقعی با رعایتِ حالت (پراکسی / TUN / گیم). قبلاً Fragment و Routing
 // مستقیم connect صدا می‌زدند و کاربر را بی‌خبر از TUN می‌انداختند بیرون.
 async function doConnect(link) {
   // VPeeN لینکِ کانفیگ نیست؛ شبکهٔ رایگانِ VeePN است
   if (link === "__vpeen__") { status(t("ae_starting")); await call("connect_vpeen"); return; }
+  // نصبِ هسته فقط در «تست همه» نباید پنهان باشد؛ اتصال مستقیم هم preflight می‌شود.
+  const missing = await call("cores_status");
+  if (missing && missing.length) {
+    const ask = LANG === 'fa'
+      ? `هستهٔ ${missing.join(" و ")} نصب نیست. برای اتصال باید آن را از منبع رسمی دانلود و SHA-256 آن را بررسی کنم. دانلود انجام شود؟`
+      : `Missing core: ${missing.join(", ")}. Shabgard must download it from the official source and verify its SHA-256. Download now?`;
+    if (!window.confirm(ask)) throw new Error(LANG === 'fa' ? "هسته نصب نیست؛ اتصال لغو شد" : "Core is missing; connection cancelled");
+    await installMissingCores(missing);
+  }
   const mode = connMode();
   // قاعده‌های per-app فقط در TUN/گیم واقعاً اعمال می‌شوند (در پراکسیِ سیستم هسته
   // نامِ برنامه را نمی‌بیند) — پس آنجا فرستاده هم نمی‌شوند.
@@ -1267,6 +1314,14 @@ document.addEventListener("click", (e) => {
 async function toggleConnect() {
   // اگر در حالِ اتصال است، این کلیک یعنی «کنسل» (دیگر زردِ گیرکرده نداریم)
   if (S.busy) {
+    if (S.installingCores) {
+      // Core download can happen while an older VPN session is still active.
+      // Cancel only the installation and preserve that session's UI/state.
+      try { await call("cancel_core_install"); } catch (e) {}
+      S.busy = false;
+      status(t("cancelled")); updateConnect(); renderHero();
+      return;
+    }
     try { await call("cancel_connect"); } catch (e) {}
     try { await call("disconnect"); } catch (e) {}
     S.busy = false; S.connected = false; S.connectedAt = null; S.exitInfo = null;
@@ -1337,12 +1392,12 @@ function fitScore(f, probe) {
   let s = 0;
   // hysteria2/tuic روی UDP کار می‌کنند — اگر UDP بسته است، محکوم به شکست‌اند
   if (f.udp) {
-    if (probe.quic) s += 40;            // QUIC باز → بهترین گزینه (کم‌پینگ، ضدِ پکت‌لاس)
-    else if (probe.udp_dns) s += 5;     // UDP نیمه‌باز → شاید
-    else return null;                   // UDP بسته → اصلاً تستش نکن
+    if (probe.quic === true) s += 40;   // فقط handshake واقعی QUIC می‌تواند امتیاز قطعی بدهد
+    else if (probe.udp_dns) s += 5;     // فقط DNS روی UDP جواب داده؛ برای TUIC/Hysteria اثبات نیست
+    else s -= 5;                        // آزمون UDP ناموفق/نامشخص است؛ کانفیگ را زودهنگام حذف نکن
   }
   // فیلترینگ روی SNI → REALITY جواب می‌دهد، TLSِ ساده معمولاً نه
-  if (probe.sni_block) { if (f.re) s += 30; else if (f.tls) s -= 15; }
+  if (probe.sni_anomaly === true) { if (f.re) s += 30; else if (f.tls) s -= 15; }
   else if (f.re) s += 8;
   // اگر IPهای کلادفلر مستقیم جواب می‌دهند، کانفیگ‌های پشتِ CDN روی این نت خوب‌اند
   if (f.cdn) s += probe.cdn_ok ? 22 : -8;
@@ -1401,10 +1456,16 @@ async function rankForMyNet(rows) {
 }
 
 $("#btnTest").onclick = async (e) => {
-  // وسطِ کار همین دکمه «توقف» می‌شود
+  // During core installation this button cancels only the download.
+  if (S.installingCores) {
+    try { await call("cancel_core_install"); } catch (e) {}
+    status(LANG === "fa" ? "درخواستِ لغوِ دانلود ثبت شد…" : "Core download cancellation requested…");
+    return;
+  }
+  // Test cancellation must never stop an already connected VPN session.
   if (S.testing) {
     S.testCancel = true;
-    try { await call("cancel_connect"); } catch (e) {}
+    try { await call("cancel_test"); } catch (e) {}
     status(t("test_stopped"));
     return;
   }
@@ -1425,26 +1486,24 @@ $("#btnTest").onclick = async (e) => {
       }
     }
   }
-  // اگر هسته‌ها نصب نشده باشند، همهٔ تست‌ها بی‌صدا -1 می‌شوند و کاربر فکر می‌کند
-  // «هیچ سروری کار نمی‌کند» (روی سیستمِ دوستان همین اتفاق افتاده بود).
-  try {
-    const miss = await call("cores_status");
-    if (miss && miss.length) {
-      const ask = LANG==='fa'
-        ? `هستهٔ ${miss.join(" و ")} نصب نیست (نصب نتوانسته از GitHub بگیرد).\n\nهمین حالا دانلودش کنم؟ چند مگابایت است.`
-        : `Missing core: ${miss.join(", ")} (setup could not reach GitHub).\n\nDownload it now? A few MB.`;
-      if (!window.confirm(ask)) {
-        status(LANG==='fa' ? "بدونِ هسته تست ممکن نیست" : "Cannot test without the core");
-        return;
-      }
-      status(LANG==='fa' ? "در حال دانلودِ هسته… (چند دقیقه)" : "Downloading core…");
-      try {
-        await call("install_cores");
-        status(LANG==='fa' ? "✅ هسته نصب شد — دوباره «تست همه» را بزن" : "Core installed — run Test all again");
-      } catch (err) { status(t("failed") + " " + err); }
+  // A missing core must abort before the engine can mark every server dead.
+  let miss;
+  try { miss = await call("cores_status"); }
+  catch (e) {
+    status((LANG === "fa" ? "بررسیِ نصبِ هسته‌ها ناموفق بود؛ تست شروع نشد: " : "Could not check installed cores; test was not started: ") + e);
+    return;
+  }
+  if (miss && miss.length) {
+    const ask = LANG==='fa'
+      ? `هستهٔ ${miss.join(" و ")} نصب نیست. برای تست واقعی باید نسخهٔ رسمی دانلود و SHA-256 آن بررسی شود. دانلود انجام شود؟`
+      : `Missing core: ${miss.join(", ")}. A real test requires downloading the official core and verifying its SHA-256. Download now?`;
+    if (!window.confirm(ask)) {
+      status(LANG==='fa' ? "بدونِ هسته تست ممکن نیست؛ سرورها مرده علامت نخوردند" : "Cannot test without the core; servers were not marked dead");
       return;
     }
-  } catch (e) {}
+    try { await installMissingCores(miss); }
+    catch (err) { status(t("failed") + " " + err); return; }
+  }
   S.testing = true; S.testCancel = false; $("#btnTest").textContent = t("stop_test");
   const todo = all.filter(r => !skip.has(r.link));
   if (!todo.length) {
@@ -1939,14 +1998,12 @@ if (btnDlAccel) btnDlAccel.onclick = () => {
 
 const btnDnsTest = $("#btnDnsTest");
 if (btnDnsTest) btnDnsTest.onclick = async () => {
-  status(LANG === "fa" ? "در حال تستِ DNS…" : "Testing DNS…");
+  // The old 1.1.1.1/cdn-cgi/trace request only returned the public IP/location;
+  // it did not test DNS resolvers or DNS leaks. Open the actual external test.
+  status(LANG === "fa" ? "در حال بازکردن آزمون واقعی نشت DNS…" : "Opening the external DNS leak test…");
   try {
-    const r = await fetch("https://1.1.1.1/cdn-cgi/trace");
-    const txt = await r.text();
-    const ip = (txt.match(/ip=([^\n]+)/) || [])[1] || "?";
-    const loc = (txt.match(/loc=([^\n]+)/) || [])[1] || "?";
-    status((LANG === "fa" ? "DNS: {ip} ({loc}) — DoH 1.1.1.1 فعال" : "DNS: {ip} ({loc}) — DoH 1.1.1.1 active").replace("{ip}", ip).replace("{loc}", loc));
-    try { await call("open_url", { url: "https://dnsleaktest.com" }); } catch (e) {}
+    await call("open_url", { url: "https://dnsleaktest.com/" });
+    status(LANG === "fa" ? "آزمون در مرورگر باز شد؛ نتیجه را همان‌جا بررسی کن." : "The test opened in your browser; review the resolver results there.");
   } catch (e) {
     status(t("failed") + " " + e);
   }
@@ -1956,18 +2013,21 @@ if (btnDnsTest) btnDnsTest.onclick = async () => {
 const btnExport = $("#btnExport");
 if (btnExport) btnExport.onclick = () => {
   try {
-    const data = {};
+    const values = {};
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      data[k] = localStorage.getItem(k);
+      if (!k || k === "relayCfg") continue; // Never export relay credentials.
+      const value = localStorage.getItem(k);
+      if (typeof value === "string") values[k] = value;
     }
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const backup = { app: "shabgard", schema: 1, createdAt: new Date().toISOString(), values };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url; a.download = "shabgard-backup.json";
     document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(url);
-    status(LANG === "fa" ? "✅ پشتیبان ذخیره شد" : "✅ Backup saved");
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    status(LANG === "fa" ? "✅ پشتیبان تنظیمات رابط ذخیره شد" : "✅ UI settings backup saved");
   } catch (e) { status(t("failed") + " " + e); }
 };
 const btnImport = $("#btnImport");
@@ -1978,10 +2038,54 @@ if (btnImport && importFile) {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     try {
-      const txt = await f.text();
-      const data = JSON.parse(txt);
-      Object.keys(data).forEach(k => { try { localStorage.setItem(k, data[k]); } catch (_) {} });
-      status(LANG === "fa" ? "✅ بازیابی شد — صفحه را تازه کن" : "✅ Restored — reload the page");
+      if (f.size > 2 * 1024 * 1024) throw new Error(LANG === "fa" ? "فایل پشتیبان بیش از حد بزرگ است." : "Backup file is too large.");
+      const parsed = JSON.parse(await f.text());
+      let values;
+      if (parsed && parsed.app === "shabgard" && parsed.schema === 1 &&
+          parsed.values && typeof parsed.values === "object" && !Array.isArray(parsed.values)) {
+        values = parsed.values;
+      } else if (parsed && typeof parsed === "object" && !Array.isArray(parsed) &&
+                 Object.values(parsed).every(v => typeof v === "string")) {
+        // Backward compatibility with pre-schema Shabgard backups (flat key/value JSON).
+        values = parsed;
+      } else {
+        throw new Error(LANG === "fa" ? "ساختار فایل پشتیبان معتبر نیست." : "Invalid backup format.");
+      }
+      const entries = Object.entries(values).filter(([k]) => k !== "relayCfg");
+      if (entries.length > 512) throw new Error(LANG === "fa" ? "تعداد تنظیمات بیش از حد مجاز است." : "Too many backup entries.");
+      for (const [k, value] of entries) {
+        if (typeof k !== "string" || !k || k.length > 256 || typeof value !== "string" || value.length > 256 * 1024) {
+          throw new Error(LANG === "fa" ? "یکی از موارد پشتیبان معتبر نیست." : "A backup entry is invalid.");
+        }
+      }
+      // Estimate the projected merged size accurately: replaced keys must not
+      // be counted twice, otherwise valid restores can be rejected near quota.
+      let projectedChars = 0;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k !== null) projectedChars += k.length + (localStorage.getItem(k) || "").length;
+      }
+      for (const [k, value] of entries) {
+        const oldValue = localStorage.getItem(k);
+        if (oldValue !== null) projectedChars -= k.length + oldValue.length;
+        projectedChars += k.length + value.length;
+      }
+      // localStorage is UTF-16; keep a conservative 4 MiB budget for WebView.
+      if (projectedChars * 2 > 4 * 1024 * 1024) {
+        throw new Error(LANG === "fa" ? "حجم تنظیمات از حد امن فضای ذخیره‌سازی بیشتر می‌شود." : "The merged settings exceed the safe storage budget.");
+      }
+      // localStorage has no transaction API; keep prior values so a quota/error
+      // during import can roll back any keys already written in this attempt.
+      const before = new Map(entries.map(([k]) => [k, localStorage.getItem(k)]));
+      try {
+        for (const [k, value] of entries) localStorage.setItem(k, value);
+      } catch (writeError) {
+        for (const [k, oldValue] of before) {
+          try { oldValue === null ? localStorage.removeItem(k) : localStorage.setItem(k, oldValue); } catch (_) {}
+        }
+        throw writeError;
+      }
+      status(LANG === "fa" ? "✅ تنظیمات پشتیبان ادغام شد — صفحه را تازه کن" : "✅ Backup settings merged — reload the page");
     } catch (err) { status(t("failed") + " " + err); }
     importFile.value = "";
   };
@@ -2146,30 +2250,38 @@ async function loadRelayTemplates() {
 // https:// و اسلشِ آخر پیست کند (کارِ کاملاً طبیعی) — قبلاً قالب دوباره https://
 // می‌گذاشت و «https://https://…» می‌شد و رله با «خطای DNS» می‌افتاد.
 function normWorker(v) {
-  return String(v || "").trim()
-    .replace(/^https?:\/\//i, "")   // پروتکلِ اضافه
-    .replace(/\/+$/, "")             // اسلشِ انتهایی
-    .replace(/\s+/g, "");
+  const raw = String(v || "").trim();
+  if (!raw) return "";
+  try {
+    const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    if (u.protocol !== "https:" || u.username || u.password || u.port ||
+        u.pathname !== "/" || u.search || u.hash || !u.hostname ||
+        !/^[a-z0-9.-]+$/i.test(u.hostname) || u.hostname.startsWith(".") || u.hostname.endsWith(".")) return "";
+    return u.hostname.toLowerCase();
+  } catch (_) { return ""; }
 }
 
 function regenRelay() {
   const key = $("#wzKey").value.trim();
   const wk  = normWorker($("#wzWorker").value);
-  $("#workerCode").textContent = WORKER_TPL.replace(
-    'const WORKER_URL = "myworker.workers.dev";',
-    `const WORKER_URL = "${wk || "myworker.workers.dev"}";`);
+  const workerHost = wk || "myworker.workers.dev";
+  const safeWorker = JSON.stringify(workerHost);
+  const safeKey = JSON.stringify(key);
+  $("#workerCode").textContent = WORKER_TPL
+    .replace('const DEFAULT_WORKER_URL = "myworker.workers.dev";', `const DEFAULT_WORKER_URL = ${safeWorker};`)
+    .replace('const CONFIGURED_RELAY_AUTH_KEY = "STRONG_SECRET_KEY";', `const CONFIGURED_RELAY_AUTH_KEY = ${safeKey};`);
   if (key && wk) {
     $("#gasCode").textContent = GAS_TPL
-      .replace('const AUTH_KEY = "STRONG_SECRET_KEY";', `const AUTH_KEY = "${key}";`)
-      .replace('const WORKER_URL_RAW = "https://example.workers.dev";', `const WORKER_URL_RAW = "${wk}";`);
+      .replace('const AUTH_KEY = "STRONG_SECRET_KEY";', `const AUTH_KEY = ${safeKey};`)
+      .replace('const WORKER_URL_RAW = "https://example.workers.dev";', `const WORKER_URL_RAW = ${JSON.stringify(`https://${wk}`)};`);
   } else {
     $("#gasCode").textContent = t("gas_fill_first");
   }
 }
 ["wzKey","wzWorker"].forEach(id => $("#"+id).addEventListener("input", regenRelay));
 
-async function copyText(t) {
-  try { await navigator.clipboard.writeText(t); status(t("copied")); }
+async function copyText(textValue) {
+  try { await navigator.clipboard.writeText(textValue); status(t("copied")); }
   catch(e){ status(t("copy_fail")); }
 }
 $("#copyWorker").onclick = () => copyText($("#workerCode").textContent);
@@ -2193,8 +2305,12 @@ function parseScriptIds(v) {
 $("#wzSave").onclick = () => {
   const key = $("#wzKey").value.trim(), wk = normWorker($("#wzWorker").value), sids = parseScriptIds($("#wzScript").value);
   if (!key || !sids.length) { status(t("need_key_sid")); return; }
+  if (!wk) { status(LANG === 'fa' ? "آدرس Worker معتبر نیست؛ فقط hostname معتبر HTTPS وارد کن" : "Invalid Worker host; enter a valid HTTPS hostname"); return; }
+  if (key.length < 24) { status(LANG === 'fa' ? "کلید رله کوتاه است؛ یک کلید تصادفی حداقل ۲۴ کاراکتری بساز" : "Relay key is too short; use a random key with at least 24 characters"); return; }
   const cfg = { auth_key:key, worker:wk, script_ids:sids };
-  localStorage.setItem("relayCfg", JSON.stringify(cfg));
+  // Keep the shared relay key only for this WebView session. Persisting it in
+  // localStorage would leave a reusable credential in the profile on disk.
+  sessionStorage.setItem("relayCfg", JSON.stringify(cfg));
   relayReady(cfg);
   status(t("relay_saved"));
 };
@@ -2244,10 +2360,28 @@ $("#relayConnect").onclick = async () => {
   paintRelay(); updateConnect(); renderHero();
 };
 try {
-  const s = localStorage.getItem("relayCfg");
-  if (s) { const c = JSON.parse(s);
-    $("#wzKey").value = c.auth_key||""; $("#wzWorker").value = c.worker||"";
-    $("#wzScript").value = (c.script_ids||[]).join("\n"); relayReady(c); }
+  let s = sessionStorage.getItem("relayCfg");
+  // One-time migration: retain non-secret wizard fields, but deliberately
+  // discard any old auth key that earlier versions persisted in localStorage.
+  const legacy = localStorage.getItem("relayCfg");
+  if (!s && legacy) {
+    try {
+      const old = JSON.parse(legacy);
+      sessionStorage.setItem("relayCfg", JSON.stringify({ worker: old.worker || "", script_ids: old.script_ids || [] }));
+    } catch (_) { /* malformed legacy data is discarded below */ }
+    finally { localStorage.removeItem("relayCfg"); }
+    s = sessionStorage.getItem("relayCfg");
+  } else if (legacy) {
+    // Even when a current-session value exists, remove the old persistent copy.
+    localStorage.removeItem("relayCfg");
+  }
+  if (s) {
+    const c = JSON.parse(s);
+    $("#wzKey").value = c.auth_key || "";
+    $("#wzWorker").value = c.worker || "";
+    $("#wzScript").value = (c.script_ids || []).join("\n");
+    if (c.auth_key) relayReady(c); // migrated configs require the user to re-enter the secret
+  }
 } catch(e){}
 loadRelayTemplates();
 
@@ -2468,24 +2602,30 @@ $("#modeSel").onchange = async () => {
   loadServers();
 };
 // ---------- تحلیل‌گرِ نت ----------
-function anRow(ok, label, good, bad) {
-  const mark = ok ? "" : "";
-  return `<div class="an-row"><span class="an-k">${mark} ${esc(label)}</span>` +
-         `<span class="an-v ${ok ? 'ok' : 'no'}">${esc(ok ? good : bad)}</span></div>`;
+function anRow(ok, label, good, bad, unknown) {
+  const known = ok === true || ok === false;
+  const value = !known ? unknown : (ok ? good : bad);
+  const cls = !known ? "neutral" : (ok ? "ok" : "no");
+  return `<div class="an-row"><span class="an-k">${esc(label)}</span>` +
+         `<span class="an-v ${cls}">${esc(value)}</span></div>`;
 }
 $("#btnAnalyze").onclick = async () => {
   $("#anModal").classList.add("open");
+  if (S.connected || (TAURI && await call("is_connected").catch(() => false))) {
+    $("#anBody").innerHTML = `<div class="an-wait">${esc(LANG === 'fa' ? "برای تحلیلِ اینترنتِ خودت، اول VPN را قطع کن؛ در حالت اتصال، تست‌ها از داخل تونل عبور می‌کنند." : "Disconnect the VPN first. While connected, these tests would measure the tunnel, not your underlying network.")}</div>`;
+    return;
+  }
   $("#anBody").innerHTML = `<div class="an-wait">${esc(t("an_running"))}</div>`;
   try {
     const p = await call("analyze_net");
     const yes = t("an_yes"), no = t("an_no");
     let h = "";
     h += anRow(p.udp_dns, t("an_udp"), yes, no);
-    h += anRow(p.quic, t("an_quic"), yes, no);
+    h += anRow(p.quic, t("an_quic"), yes, no, t("an_unknown"));
     // اگر TLSِ مستقیم اصلاً برقرار نشد، نمی‌شود گفت «تمیز» — همان DPI/بلاک است
     // (قبلاً روی نتِ بسته، tls_direct=false بود ولی این ردیف «تمیز» نشان می‌داد)
-    h += anRow(p.tls_direct ? !p.sni_block : false, t("an_sni"), t("an_clean"), t("an_dpi"));
-    h += anRow(!p.dns_poison, t("an_dns"), t("an_clean"), t("an_poisoned"));
+    h += anRow(p.sni_anomaly === null ? null : !p.sni_anomaly, t("an_sni"), t("an_clean"), t("an_dpi"), t("an_unknown"));
+    h += anRow(p.dns_suspicious === null ? null : !p.dns_suspicious, t("an_dns"), t("an_clean"), t("an_poisoned"), t("an_unknown"));
     h += anRow(p.cdn_ok, t("an_cdn"), yes, no);
     h += anRow((p.ports || []).length > 0, t("an_ports"), (p.ports || []).join(LANG === "fa" ? "، " : ", ") || "—", "—");
     const tips = String(p.advice || "").split(",").filter(Boolean).map(k => t("adv_" + k)).filter(Boolean);
@@ -2522,6 +2662,9 @@ renderDailyBtn();
 // و «تست همه» به‌جای صدها کانفیگ، فقط مناسب‌های نتِ تو را تست کند.
 (async () => {
   if (!TAURI) return;
+  // Network profile must be measured outside the VPN. Avoid storing tunnel egress
+  // as the user's carrier profile after a tray-started or restored session.
+  try { if (await call("is_connected")) return; } catch (e) { return; }
   const last = Number(localStorage.getItem("netprobe_at") || 0);
   if (Date.now() - last < 24 * 3600 * 1000 && netProbe()) return;
   try {
@@ -2658,10 +2801,21 @@ enhanceAllSelects();
 // بازکردنِ اپ‌های Store/UWP روی پراکسیِ محلی (یک‌بار، با ادمین)
 const uwpBtn = $("#btnUwp");
 if (uwpBtn) uwpBtn.onclick = async () => {
+  const warning = LANG === "fa"
+    ? "این کار برای همهٔ بسته‌های Appx فعلیِ حساب ویندوز معافیت اتصال به localhost اضافه می‌کند و بخشی از جداسازی شبکه‌ای امنیتی آن‌ها را کاهش می‌دهد. فقط وقتی به آن نیاز داری ادامه بده.\n\nادامه می‌دهی؟"
+    : "This adds localhost loopback exemptions to all current Appx packages for this Windows account and reduces part of their network isolation. Continue only if needed.\n\nContinue?";
+  if (!window.confirm(warning)) return;
   uwpBtn.disabled = true; status(t("uwp_working"));
   try { await call("uwp_exempt"); status(t("uwp_done")); }
   catch (e) { status(t("failed") + " " + e); }
   uwpBtn.disabled = false;
+};
+const uwpRestoreBtn = $("#btnUwpRestore");
+if (uwpRestoreBtn) uwpRestoreBtn.onclick = async () => {
+  uwpRestoreBtn.disabled = true; status(t("uwp_restore_working"));
+  try { await call("uwp_exempt_restore"); status(t("uwp_restore_done")); }
+  catch (e) { status(t("failed") + " " + e); }
+  uwpRestoreBtn.disabled = false;
 };
 
 // حریم خصوصی — پاک‌کردنِ لاگ فعالیت و داده‌های موقتِ محلی
@@ -2698,7 +2852,14 @@ if (wipeBtn) wipeBtn.onclick = async () => {
     KEEP_LS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; });
     localStorage.clear();
     Object.entries(keep).forEach(([k, v]) => localStorage.setItem(k, v));
+    // Do not discard the live relay credentials while its child process is
+    // connected; otherwise the user would lose the UI's disconnect control.
+    if (!relayIsOn()) {
+      sessionStorage.removeItem("relayCfg");
+      relayCfg = null;
+    }
     manual = []; subs = []; paRules = []; renderPa(); renderMini();
+    paintRelay(); updateConnect();
     const kb = Math.max(1, Math.round(bytes / 1024));
     status(t("priv_done").replace("{n}", n).replace("{kb}", kb));
   } catch (e) { status(t("failed") + " " + e); }

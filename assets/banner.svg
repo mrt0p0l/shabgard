@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#090e22"/>
+      <stop offset="0.55" stop-color="#131b3e"/>
+      <stop offset="1" stop-color="#0b1129"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fdf8e3" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#fdf8e3" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="crescent">
+      <rect width="1280" height="640" fill="#fff"/>
+      <circle cx="1072" cy="118" r="84" fill="#000"/>
+    </mask>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#sky)"/>
+
+  <!-- stars -->
+  <g fill="#cdd8ff">
+    <circle cx="70" cy="60" r="1.6" opacity="0.7"/><circle cx="180" cy="130" r="1.2" opacity="0.45"/>
+    <circle cx="300" cy="52" r="1.8" opacity="0.8"/><circle cx="430" cy="105" r="1.1" opacity="0.4"/>
+    <circle cx="560" cy="48" r="1.5" opacity="0.65"/><circle cx="700" cy="90" r="1.2" opacity="0.5"/>
+    <circle cx="835" cy="55" r="1.7" opacity="0.75"/><circle cx="950" cy="300" r="1.2" opacity="0.4"/>
+    <circle cx="1150" cy="330" r="1.5" opacity="0.6"/><circle cx="1225" cy="240" r="1.2" opacity="0.45"/>
+    <circle cx="60" cy="250" r="1.3" opacity="0.5"/><circle cx="140" cy="360" r="1.6" opacity="0.7"/>
+    <circle cx="90" cy="520" r="1.2" opacity="0.45"/><circle cx="250" cy="600" r="1.4" opacity="0.55"/>
+    <circle cx="480" cy="585" r="1.2" opacity="0.4"/><circle cx="720" cy="610" r="1.5" opacity="0.6"/>
+    <circle cx="900" cy="560" r="1.3" opacity="0.5"/><circle cx="1080" cy="600" r="1.6" opacity="0.65"/>
+    <circle cx="1210" cy="480" r="1.3" opacity="0.5"/><circle cx="395" cy="205" r="1.0" opacity="0.35"/>
+    <circle cx="650" cy="170" r="1.0" opacity="0.35"/><circle cx="510" cy="255" r="1.0" opacity="0.3"/>
+    <circle cx="760" cy="215" r="1.1" opacity="0.4"/><circle cx="200" cy="450" r="1.0" opacity="0.35"/>
+  </g>
+
+  <!-- moon -->
+  <g transform="translate(1040,150)">
+    <circle r="150" fill="url(#glow)"/>
+    <circle r="92" fill="#f4efdc" mask="url(#crescent)"/>
+  </g>
+
+  <!-- title -->
+  <text x="580" y="278" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="132" font-weight="700" fill="#eef1ff">شبگرد</text>
+  <text x="586" y="342" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="30" letter-spacing="16" fill="#8fa3d9">SHABGARD</text>
+
+  <text x="580" y="408" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="31" fill="#c7d2f2">ضدِ سانسور · سریع · بدونِ حساب</text>
+
+  <!-- feature chips -->
+  <g font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="21" fill="#dbe3ff">
+    <rect x="152" y="468" width="176" height="54" rx="27" fill="#ffffff" fill-opacity="0.07" stroke="#5a67a0"/>
+    <text x="240" y="502" text-anchor="middle">۹+ پروتکل</text>
+    <rect x="348" y="468" width="196" height="54" rx="27" fill="#ffffff" fill-opacity="0.07" stroke="#5a67a0"/>
+    <text x="446" y="502" text-anchor="middle">TUN و گیم</text>
+    <rect x="564" y="468" width="186" height="54" rx="27" fill="#ffffff" fill-opacity="0.07" stroke="#5a67a0"/>
+    <text x="657" y="502" text-anchor="middle">WARP داخلی</text>
+    <rect x="770" y="468" width="216" height="54" rx="27" fill="#ffffff" fill-opacity="0.07" stroke="#5a67a0"/>
+    <text x="878" y="502" text-anchor="middle">بدون آنالیتیکس</text>
+  </g>
+</svg>
