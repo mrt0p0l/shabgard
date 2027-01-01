@@ -1,4 +1,10 @@
 
+## 1.44.4 — Relay no longer blocks on an orphaned relay.exe
+
+- If port 8085 is held by a leftover `relay.exe` from a crash or forced exit (our own binary), the app stops it and continues instead of failing with "port 8085 is busy".
+- The same orphan cleanup runs at app start, unless the system proxy currently points to the relay.
+- Add a unit test for listening-PID parsing from `netstat` output.
+
 ## 1.44.3 — Relay settings survive restart and update
 
 - Save the emergency-relay settings (auth key, Worker host, Script IDs) in the app data folder through new `save_relay_settings` / `load_relay_settings` commands. They are loaded again on every start instead of living only in `sessionStorage`.

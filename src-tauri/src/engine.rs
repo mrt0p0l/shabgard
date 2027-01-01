@@ -4197,6 +4197,69 @@ fn relay_listener_owned_by(port: u16, pid: u32) -> bool {
     listener_owned_by(port, pid)
 }
 
+// PIDهایی که روی پورتِ مشخص در حالتِ LISTENING هستند (از خروجیِ netstat -ano).
+fn tcp_listener_pids_from(netstat_out: &str, port: u16) -> Vec<u32> {
+    let suffix = format!(":{port}");
+    let mut out = Vec::new();
+    for line in netstat_out.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.len() >= 5 && f[0].eq_ignore_ascii_case("TCP")
+            && f[1].ends_with(&suffix)
+            && f[3].eq_ignore_ascii_case("LISTENING") {
+            if let Ok(pid) = f[4].parse::<u32>() {
+                if !out.contains(&pid) { out.push(pid); }
+            }
+        }
+    }
+    out
+}
+
+fn tcp_listener_pids(port: u16) -> Vec<u32> {
+    let Ok(out) = Command::new(system32_exe("netstat.exe")).args(["-ano", "-p", "tcp"])
+        .creation_flags(NOWIN).output() else { return Vec::new(); };
+    if !out.status.success() { return Vec::new(); }
+    tcp_listener_pids_from(&String::from_utf8_lossy(&out.stdout), port)
+}
+
+fn process_exe_path(pid: u32) -> Option<PathBuf> {
+    let script = format!("(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').ExecutablePath");
+    let out = Command::new(system_powershell_path())
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(NOWIN).output().ok()?;
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if s.is_empty() { None } else { Some(PathBuf::from(s)) }
+}
+
+fn normalize_path(p: &std::path::Path) -> String {
+    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+        .to_string_lossy().replace('/', "\\").trim_start_matches("\\\\?\\").to_lowercase()
+}
+
+// relay.exe از اجرای قبلی (بستنِ ناگهانی/آپدیت) می‌تواند یتیم روی پورت ۸۰۸۵ بماند.
+// فقط اگر مالکِ پورت همان relay.exe خودِ ما باشد، متوقفش می‌کنیم؛ برنامهٔ دیگر را دست نمی‌زنیم.
+fn stop_orphan_relay(relay_path: &std::path::Path) -> bool {
+    let mine = normalize_path(relay_path);
+    let mut stopped = false;
+    for pid in tcp_listener_pids(RELAY_PORT) {
+        if pid == std::process::id() { continue; }
+        let Some(exe) = process_exe_path(pid) else { continue };
+        if normalize_path(&exe) != mine { continue; }
+        let _ = Command::new(system32_exe("taskkill.exe"))
+            .args(["/PID", &pid.to_string(), "/F"])
+            .creation_flags(NOWIN).output();
+        stopped = true;
+        log(format!("🧹 رلهٔ یتیمِ اجرای قبلی (PID {pid}) بسته شد"));
+    }
+    if stopped {
+        let addr = format!("127.0.0.1:{RELAY_PORT}").parse().unwrap();
+        for _ in 0..30 {
+            if TcpStream::connect_timeout(&addr, Duration::from_millis(150)).is_err() { break; }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    stopped
+}
+
 fn wait_for_relay_listener(port: u16, child: &mut Child, timeout: Duration) -> bool {
     wait_for_owned_listener(port, child, timeout)
 }
@@ -4252,8 +4315,14 @@ pub fn connect_relay(auth_key: &str, script_ids: Vec<String>) -> Result<(), Stri
 
     // Never adopt an unrelated service that already owns the relay port. A mere
     // TCP listener is not proof that the newly spawned relay is the listener.
-    if TcpStream::connect_timeout(&format!("127.0.0.1:{RELAY_PORT}").parse().unwrap(),
-                                  Duration::from_millis(300)).is_ok() {
+    // If the listener is an orphaned relay.exe of our own from an unclean exit,
+    // stop it first instead of failing with "port busy".
+    let relay_bin = bin("relay.exe");
+    let relay_addr = format!("127.0.0.1:{RELAY_PORT}").parse().unwrap();
+    if TcpStream::connect_timeout(&relay_addr, Duration::from_millis(300)).is_ok() {
+        stop_orphan_relay(&relay_bin);
+    }
+    if TcpStream::connect_timeout(&relay_addr, Duration::from_millis(300)).is_ok() {
         return Err(format!("پورت {RELAY_PORT} از قبل اشغال است؛ برای جلوگیری از اتصال به برنامهٔ دیگر، رله اجرا نشد"));
     }
 
@@ -6538,6 +6607,14 @@ pub fn cleanup_stale() {
     // while relay.exe is running; on a fresh app start there is no owned relay
     // session, so remove a crash-leftover copy before the user reconnects.
     let _ = std::fs::remove_file(app_data_dir().join("relay-config.json"));
+    // A relay.exe left over from a crash/forced kill can still hold port 8085
+    // and block the next relay connect. Stop it only when it is our own binary
+    // and the system proxy is not pointing at it right now.
+    let relay_proxy_active = proxy_enabled(&reg_query("ProxyEnable"))
+        && reg_query("ProxyServer").contains(&format!("127.0.0.1:{RELAY_PORT}"));
+    if !relay_proxy_active {
+        stop_orphan_relay(&bin("relay.exe"));
+    }
     let me = std::process::id();
     let tmp = std::env::temp_dir();
     let Ok(rd) = std::fs::read_dir(&tmp) else { return };
@@ -6740,6 +6817,7 @@ mod tests {
         assert!(!tcp_listener_row_owned_by("  TCP    127.0.0.1:8085    0.0.0.0:0    LISTENING    9999", "127.0.0.1:8085", 4321));
         assert!(!tcp_listener_row_owned_by("  TCP    0.0.0.0:8085    0.0.0.0:0    LISTENING    4321", "127.0.0.1:8085", 4321));
         assert!(!tcp_listener_row_owned_by("  TCP    127.0.0.1:8085    1.1.1.1:443    ESTABLISHED    4321", "127.0.0.1:8085", 4321));
+        assert_eq!(tcp_listener_pids_from("  TCP    127.0.0.1:8085    0.0.0.0:0    LISTENING    15016\n  TCP    127.0.0.1:8085    1.1.1.1:443    ESTABLISHED    999\n  TCP    127.0.0.1:80850    0.0.0.0:0    LISTENING    7", 8085), vec![15016]);
     }
 
     #[test]
