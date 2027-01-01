@@ -11,7 +11,7 @@ async fn list_servers(subs: Vec<String>, manual: Vec<String>, game: Option<bool>
 
 // تستِ واقعی — ناهمگام + نتیجه‌ی هر کانفیگ را همان لحظه با event می‌فرستد (تستِ زنده)
 #[tauri::command]
-async fn test_all(app: tauri::AppHandle, links: Vec<String>, ping_only: Option<bool>) -> Vec<(i32, i32)> {
+async fn test_all(app: tauri::AppHandle, links: Vec<String>, ping_only: Option<bool>) -> Vec<(i32, i32, i32)> {
     use tauri::Emitter;
     tauri::async_runtime::spawn_blocking(move || {
         let app2 = app.clone();
@@ -74,6 +74,12 @@ fn is_connected() -> bool {
     engine::is_connected()
 }
 
+// failover: اگر موتور خودش سرور را عوض کرد، رابط یک‌بار به کاربر خبر دهد
+#[tauri::command]
+fn take_failover() -> Option<(String, i64)> {
+    engine::take_failover()
+}
+
 // (Fragment, Mux) که واقعاً در اتصالِ فعلی اعمال شده‌اند
 #[tauri::command]
 fn opts_state() -> (bool, bool) {
@@ -97,6 +103,12 @@ async fn bandwidth_test() -> (f64, f64) {
 #[tauri::command]
 async fn connect_warp(carrier: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || engine::connect_warp(carrier)).await.map_err(|e| e.to_string())?
+}
+
+// Aether — WARP روی MASQUE (برای شبکه‌هایی مثلِ همراه اول که UDPِ WireGuard را می‌بندند)
+#[tauri::command]
+async fn connect_aether() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(engine::connect_aether).await.map_err(|e| e.to_string())?
 }
 
 // gool — WARP داخلِ WARP (محلِ خروجِ مجازی عوض می‌شود، از throttle رد می‌شود)
@@ -167,17 +179,69 @@ async fn check_update() -> Result<Option<String>, String> {
         .await.map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn update_notes() -> String {
+    tauri::async_runtime::spawn_blocking(engine::update_notes)
+        .await.unwrap_or_default()
+}
+
 // دانلود installer جدید و اجرا (اپ با taskkill بسته می‌شود — نصاب خودش ادامه می‌دهد)
 #[tauri::command]
-fn install_update() -> Result<(), String> {
-    let path = engine::download_update()?;
+fn get_app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Emitter;
+    let app2 = app.clone();
+    let path = tauri::async_runtime::spawn_blocking(move || engine::download_update(&app2))
+        .await
+        .unwrap_or_else(|_| Err("دانلود شکست خورد".into()))?;
+    // نمایشِ انیمیشنِ نصب قبل از بسته‌شدن
+    let _ = app.emit("update_progress", serde_json::json!({
+        "stage": "install", "percent": 100.0
+    }));
     engine::log("نصبِ نسخهٔ جدید شروع شد…");
     // نصاب NSIS currentUser خودش اپ را می‌بندد و پس از آپدیت اجرا می‌کند
     // قبل از خروج پراکسیِ سیستم را برگردان و هسته را ببند؛ وگرنه بعد از آپدیت
     // ویندوز روی پورتِ مرده گیر می‌کند و اینترنت قطع می‌ماند.
+    // نصبِ بی‌صدا (/S) تا کاربر کاری نکند؛ سپس یک watcher (PowerShell) منتظرِ
+    // پایانِ نصب می‌ماند و app را دوباره اجرا می‌کند (نصاب خودِ shabgard.exe را
+    // در حینِ نصب می‌کشد، پس relaunch باید بعد از خروجِ نصاب انجام شود).
+    // ابتدا ۲.۵ ثانیه صبر می‌کنیم تا UIِ نصب دیده شود (sleep در threadِ جدا
+    // است تا UI پاسخگو بماند).
+    tauri::async_runtime::spawn_blocking(|| {
+        std::thread::sleep(std::time::Duration::from_millis(2500));
+    }).await.ok();
     engine::disconnect();
-    std::process::Command::new(&path)
-        .spawn().map_err(|e| e.to_string())?;
+    // installer با پرچم /S و پنجرهٔ مخفی
+    let mut cmd = std::process::Command::new(&path);
+    cmd.arg("/S");
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let child = cmd.spawn().map_err(|e| e.to_string())?;
+    let installer_pid = child.id();
+    let exe_path = std::env::current_exe().unwrap_or_default();
+    let watcher = format!(
+        "try {{ Wait-Process -Id {pid} -ErrorAction Stop }} catch {{}}; Start-Sleep -Seconds 2; Start-Process -FilePath '{exe}'",
+        pid = installer_pid,
+        exe = exe_path.display().to_string().replace('\'', "''")
+    );
+    let mut wcmd = std::process::Command::new("powershell");
+    wcmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &watcher]);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        wcmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let _ = wcmd.spawn();
+    // نصاب خودش app را می‌کشد؛ اما برای اطمینان exit می‌کنیم
     std::process::exit(0);
 }
 
@@ -574,7 +638,7 @@ fn main() {
             let warp = MenuItem::with_id(app, "tray_warp", "WARP", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit · خروج", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &disconnect_mi, &best, &warp, &quit])?;
-            let _tray = TrayIconBuilder::new()
+            let _tray = TrayIconBuilder::with_id("shabgard")
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Shabgard")
                 .menu(&menu)
@@ -606,6 +670,22 @@ fn main() {
                     }
                 })
                 .build(app)?;
+            // ── وضعیت در tooltipِ سینی ──
+            // آیکونِ سینی همیشه نشانِ خودِ برنامه می‌ماند (عوض‌شدنش با یک دایرهٔ رنگی
+            // آیکونِ برند را از سینی حذف می‌کرد)؛ فقط متنِ tooltip وضعیت را می‌گوید.
+            let app_handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let mut last: Option<bool> = None;
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    let on = engine::is_connected();
+                    if last == Some(on) { continue; }
+                    last = Some(on);
+                    if let Some(tr) = app_handle.tray_by_id("shabgard") {
+                        let _ = tr.set_tooltip(Some(if on { "Shabgard — متصل" } else { "Shabgard — قطع" }));
+                    }
+                }
+            });
             Ok(())
         })
         .on_window_event(|win, event| {
@@ -619,7 +699,7 @@ fn main() {
         })
                     .invoke_handler(tauri::generate_handler![
                 opts_state,
-            list_servers, cores_status, install_cores, test_all, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, list_apps, check_update, install_update, detect_net, exit_info, analyze_net
+                            list_servers, cores_status, install_cores, test_all, take_failover, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_aether, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, list_apps, check_update, update_notes, install_update, get_app_version, detect_net, exit_info, analyze_net
         ])
         .run(tauri::generate_context!())
         .expect("error running shabgard");

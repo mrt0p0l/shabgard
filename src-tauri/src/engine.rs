@@ -10,6 +10,8 @@ use std::process::{Child, Command};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+mod caps;   // حافظهٔ تواناییِ هر کانفیگ (Fragment)
+
 const NOWIN: u32 = 0x0800_0000; // CREATE_NO_WINDOW
 // ── منابعِ کانفیگ ──────────────────────────────────────────────────────────
 // چند منبعِ مستقل: اگر یکی فیلتر/قطع شد، بقیه جبران می‌کنند. همه در load_servers
@@ -20,22 +22,33 @@ const NOWIN: u32 = 0x0800_0000; // CREATE_NO_WINDOW
 fn deobf(b64: &str) -> String { b64_str(b64) }
 pub const CLOUD_SUB_B64: &str = "aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL21ydDBwMGwvY29uZmlnLWNsb3VkL21haW4vc3ViLnR4dA==";
 pub const GAME_SUB_B64: &str = "aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL21ydDBwMGwvY29uZmlnLWNsb3VkL21haW4vZ2FtZS50eHQ=";
-// منابعِ عمومیِ معروف (به‌روز و بزرگ) — تنوعِ سرور را چند برابر می‌کنند
+// فالبکِ تعبیه‌شده — وقتی هیچ سابی در دسترس نباشد (مثلاً روی مخابرات)،
+// دست‌کم کانفیگ‌هایِ آخرینِ build موجود باشند تا «یک پینگ» هم نباشد.
+const FALLBACK_SUB: &str = include_str!("fallback_sub.txt");
+// منابعِ عمومی — اولویت با منابعِ «تست‌شده و کیوریت‌شده» (کیفیت بالا)، بعد تجمیع‌گرها (حجم)
 const PUBLIC_SUBS: &[&str] = &[
-    // barry-far — بزرگ‌ترین تجمیع‌گرِ ایرانی، هر روز آپدیت می‌شود
+    // ── منابعِ کیوریت‌شده (تست‌شده روی نت‌های ایران، کیفیت بالا) ──
+    // CNT-Cafe — ۲۰۰ کانفیگِ تست‌شده، ۶ بار در روز refresh، کانفیگ‌های مرده حذف می‌شوند
+    "https://raw.githubusercontent.com/CNT-Cafe/Public-Configs/main/%E2%9C%A7%20Public%20Configs",
+    "https://cdn.jsdelivr.net/gh/CNT-Cafe/Public-Configs@main/%E2%9C%A7%20Public%20Configs",
+    // bridgerzan — تست‌شده روی TCI/MCI/Rightel/Irancell، پینگ ۸۰-۴۰۰ms
+    "https://raw.githubusercontent.com/bridgerzan/v2ray-config/main/configs.txt",
+    "https://cdn.jsdelivr.net/gh/bridgerzan/v2ray-config@main/configs.txt",
+    // MahanKenway/Freedom-V2Ray — auto-test هر ۲ ساعت، Reality/VLESS/VMess/Trojan (1714 کانفیگ)
+    "https://raw.githubusercontent.com/MahanKenway/Freedom-V2Ray/main/configs/mix.txt",
+    // Farid-Karimi/Config-Collector — جمع‌آوری از کانال‌های تلگرام، بروزرسانی هر ۱۲ ساعت
+    "https://raw.githubusercontent.com/Farid-Karimi/Config-Collector/main/mixed_iran.txt",
+    "https://raw.githubusercontent.com/Farid-Karimi/Config-Collector/main/vless_iran.txt",
+    // miladtahanian/Config-Collector — جمع‌آوری از تلگرام، بروزرسانی هر ۳۰ دقیقه
+    "https://raw.githubusercontent.com/miladtahanian/Config-Collector/main/mixed_iran.txt",
+    // ── تجمیع‌گرها (حجمِ بالا، کیفیتِ متوسط — fallback) ──
+    // barry-far — بزرگ‌ترین تجمیع‌گرِ ایرانی، هر روز آپدیت
     "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
-    // همان لیست از CDNِ jsDelivr — وقتی raw.githubusercontent در ایران کند/فیلتر است
     "https://cdn.jsdelivr.net/gh/barry-far/V2ray-Config@main/All_Configs_Sub.txt",
-    // mahdibland — تجمیع‌گرِ بزرگ (sub_merge) از طریق jsDelivr
-    "https://cdn.jsdelivr.net/gh/mahdibland/V2RayAggregator@master/sub/sub_merge.txt",
+    "https://fastly.jsdelivr.net/gh/barry-far/V2ray-Config@main/All_Configs_Sub.txt",
     // mahdibland Eternity — قدیمی و پایدار
     "https://raw.githubusercontent.com/mahdibland/ShadowsocksAggregator/master/Eternity.txt",
-    // آینه‌های بیشتر: روی خیلی از نت‌ها raw.githubusercontent و jsDelivr بسته/کندند و
-    // کاربر «هیچ سروری» نمی‌دید. هر کدام که جواب داد استفاده می‌شود (تکراری‌ها حذف).
-    "https://fastly.jsdelivr.net/gh/barry-far/V2ray-Config@main/All_Configs_Sub.txt",
-    "https://cdn.statically.io/gh/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
-    "https://ghproxy.net/https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
-    "https://raw.gitmirror.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
+    "https://cdn.jsdelivr.net/gh/mahdibland/V2RayAggregator@master/sub/sub_merge.txt",
 ];
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -60,20 +73,17 @@ struct Eng { child: Option<Child>, exe: Option<PathBuf>, sb: Option<isize>, stop
 // Kill Switch: اگر xray ناخواسته بمیرد، تا وقتی «متصل» هستیم دوباره بالا می‌آورد.
 // پراکسیِ سیستم روی همان پورت می‌ماند، پس در فاصله‌ی افت هم ترافیک نشت نمی‌کند (fail-closed).
 fn watchdog(gen: u64) {
-    let mut probe_fails: u32 = 0;
-    let mut tick: u32 = 0;
     let mut revives: u32 = 0;
     loop {
         // ۵ ثانیه (به‌جای ۲) — برای تشخیصِ افتادنِ تونل کافی است و بیدارباشِ
         // CPU را کم می‌کند (این نخ تا وقتی وصلی زنده است).
         std::thread::sleep(Duration::from_secs(5));
-        tick += 1;
 
         // ── ۱) وضعیت را زیرِ قفل بخوان و فوراً رها کن.
         // ⚠️ قبلاً probe_direct/probe_proxy زیرِ همین قفل اجرا می‌شد؛ با تایم‌اوتِ
         // ۸ ثانیه‌ایِ هر URL، تا ~۱۶ ثانیه قفلِ موتور گرفته می‌شد و در آن مدت
         // «قطع/وصل/آمار» و رابط کار نمی‌کرد (گیرکردنِ اپ هنگامِ اتصال).
-        let (is_tun, port, tun_alive) = {
+        let (is_tun, _port, tun_alive) = {
             let g = eng().lock().unwrap();
             if g.gen != gen || !g.connected { return; }
             let alive = match g.sb { Some(h) => handle_alive(h), None => false };
@@ -104,63 +114,37 @@ fn watchdog(gen: u64) {
                 log("⚠️ تونلِ TUN افتاد — قطع شد (دوباره وصل شو)");
                 return;
             }
-            // هر دقیقه یک‌بار سلامتِ ترافیک چک شود — پروسهٔ زنده ≠ تونلِ زنده؛
-            // سرور وسط جلسه فیلتر/مرده می‌شود و بدون این، UI تا ابد «متصل» نشان می‌دهد.
-            if tick % 12 == 0 {
-                let ok = probe_direct();                       // بیرون از قفل
-                {
-                    let g = eng().lock().unwrap();
-                    if g.gen != gen || !g.connected || g.sb.is_none() { return; }
-                    if ok { probe_fails = 0; }
-                }
-                if !ok {
-                    probe_fails += 1;
-                    log(format!("⚠️ ترافیک از تونل رد نمی‌شود ({}/۳)", probe_fails));
-                    if probe_fails >= 3 {
-                        let (h, stop) = { let mut g = eng().lock().unwrap();
-                            if g.gen != gen || !g.connected || g.sb.is_none() { return; }
-                            g.connected = false; g.link = None;
-                            let h = g.sb.take(); let st = g.stop.take();
-                            if let Some(p) = g.cfg.take() { let _ = std::fs::remove_file(p); }
-                            (h, st) };
-                        if let Some(h) = h { stop_tun(h, &stop); }
-                        log("⚠️ تونل مرده بود — قطع شد. سرور دیگری امتحان کن");
-                        return;
-                    }
-                }
-            }
+            // سیستم‌تست (probe_direct) حذف شد: پروسهٔ زنده = تونلِ زنده.
+            // قبلاً این probe بعد از چند دقیقه اتصال را «خراب» اعلام می‌کرد و قطع می‌شد.
             continue;
         }
 
-        // ── حالتِ پراکسی: همین سلامت‌سنجی (هر دقیقه)، بیرون از قفل ──
-        if tick % 12 == 0 && port > 0 {
-            let ok = probe_proxy(port);
-            {
-                let g = eng().lock().unwrap();
-                if g.gen != gen || !g.connected || g.port != port { return; }
-                if ok { probe_fails = 0; }
-            }
-            if !ok {
-                probe_fails += 1;
-                if probe_fails >= 3 {
-                    log("⚠️ سرور جواب نمی‌دهد (احتمالاً فیلتر شد) — قطع کردم");
-                    let child = { let mut g = eng().lock().unwrap();
-                        if g.gen != gen || !g.connected { return; }
-                        g.connected = false; g.link = None;
-                        let c = g.child.take();
-                        if let Some(p) = g.cfg.take() { let _ = std::fs::remove_file(p); }
-                        c };
-                    if let Some(mut c) = child { let _ = c.kill(); }
-                    unset_proxy();
-                    return;
-                }
-            }
-        }
+        // ── سیستم‌تست (probe_proxy) حذف شد: اتصال تا وقتی هسته زنده است پابرجاست.
+        // قبلاً این probe بعد از چند دقیقه اتصال را «خراب» اعلام می‌کرد و قطع می‌شد.
+
 
         if child_dead {
+            // Aether (WARP روی MASQUE) آرگومان‌های خودش را دارد و watchdog نمی‌تواند
+            // دوباره بالا بیاورَدش — پس صادقانه قطع می‌کنیم تا رابط دروغ نگوید.
+            let live_link = { let g = eng().lock().unwrap(); if g.gen != gen { return; } g.link.clone() };
+            if live_link.as_deref() == Some("__aether__") {
+                let child = { let mut g = eng().lock().unwrap();
+                    if g.gen != gen { return; }
+                    g.connected = false; g.link = None;
+                    g.child.take() };
+                if let Some(mut c) = child { let _ = c.kill(); }
+                unset_proxy();
+                log("⚠️ اتصالِ Aether افتاد — دوباره وصل شو");
+                return;
+            }
             // ⚠️ سقفِ تلاش: قبلاً اگر هسته بلافاصله می‌مُرد (سرورِ مرده)، هر ۵ ثانیه
             // یک پروسهٔ تازه ساخته می‌شد و بی‌نهایت ادامه داشت (CPU/رم/دیتا).
             if revives >= 3 {
+                // هستهٔ همین سرور مدام می‌مرد → به‌جای قطع، سرورِ بعدیِ کش را امتحان کن
+                let cur = { let g = eng().lock().unwrap(); if g.gen != gen { return; } g.link.clone() };
+                if let Some(l) = cur {
+                    if failover_to_next(&l, "این سرور دیگر بالا نمی‌آید") { return; }
+                }
                 log("⚠️ اتصال دوباره برقرار نشد — قطع شد");
                 let child = { let mut g = eng().lock().unwrap();
                     if g.gen != gen { return; }
@@ -184,10 +168,11 @@ fn watchdog(gen: u64) {
                 else { cmd.arg("run").arg("-c").arg(&cfg); }
                 match cmd
                     .env("XRAY_LOCATION_ASSET", asset_dir())
-                    .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+                    .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped())
                     .spawn()
                 {
-                    Ok(child) => {
+                    Ok(mut child) => {
+                        attach_core_log(&mut child);
                         adopt(child.id());
                         revives += 1;
                         let mut g = eng().lock().unwrap();
@@ -197,7 +182,6 @@ fn watchdog(gen: u64) {
                             return;
                         }
                         g.child = Some(child);
-                        probe_fails = 0;
                         log(format!("دوباره متصل شد ✅ (تلاش {revives})"));
                     }
                     Err(e) => { revives += 1; log(format!("اجرای دوباره نشد: {e}")); }
@@ -293,12 +277,67 @@ pub fn log(msg: impl Into<String>) {
     let secs = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs()).unwrap_or(0) + 3 * 3600 + 30 * 60) % 86400; // وقتِ ایران
     let line = format!("{:02}:{:02}:{:02}  {}", secs / 3600, (secs / 60) % 60, secs % 60, msg.into());
+    // لاگ را روی دیسک هم بنویس تا اگر پنجره بسته شد/سوئیچ کردیم، علتِ خطا از دست نرود.
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true)
+        .open(app_data_dir().join("shabgard.log")) { use std::io::Write; let _ = writeln!(f, "{line}"); }
     let mut l = logs().lock().unwrap();
     l.push(line);
     let n = l.len();
-    if n > 300 { l.drain(0..n - 300); }
+    // سقفِ حافظه: اپ ساعت‌ها در سینی می‌ماند و هر اتصال/سوئیچ چند خط لاگ می‌نویسد.
+    // قبلاً ۳۰۰ خط بود و خطاهای مهم سریع از لاگ بیرون می‌افتادند؛ حالا ۱۲۰۰ خط
+    // (حافظه‌اش ناچیز است) و از ۱۵۰۰ به بعد یک‌جا ۵۰۰ خطِ قدیمی حذف می‌شود.
+    if n > 1500 { l.drain(0..n - 1000); }
 }
 pub fn get_log() -> Vec<String> { logs().lock().unwrap().clone() }
+// stderr/stdoutِ هسته (xray/sing-box) را در فایل بریز — خطاهای واقعیِ اتصال (بدونِ این،
+// «accepted» لاگ می‌شد ولی دلیلِ نرسیدن به سرور هیچ‌جا دیده نمی‌شد).
+//
+// ⚠️ قبلاً خودِ هسته با Stdio::from(file) مستقیم روی core.err.log می‌نوشت؛ یعنی هر
+// خط یک writeِ سیستمیِ بدونِ بافر. xray وقتی قاعدهٔ per-app دارد روی *هر* اتصال یک
+// خط [Error] «Unables to find local process name» می‌نویسد → هر بار باز شدنِ یک
+// صفحه = ده‌ها syscallِ دیسک (در ۱.۰.۰ اصلاً stderr خروجی نداشت). حالا با پایپ +
+// یک نخِ تخلیه و بافر نوشته می‌شود و همان خط‌های تکراری دور ریخته می‌شوند.
+// (پایپِ تخلیه‌نشده پر می‌شد و کلِ هسته را قفل می‌کرد — پس تخلیه اجباری است.)
+fn attach_core_log(child: &mut Child) {
+    use std::io::{BufRead, BufReader, Write};
+    let mut streams: Vec<Box<dyn std::io::Read + Send>> = Vec::new();
+    if let Some(o) = child.stdout.take() { streams.push(Box::new(o)); }
+    if let Some(e) = child.stderr.take() { streams.push(Box::new(e)); }
+    for s in streams {
+        std::thread::spawn(move || {
+            let p = app_data_dir().join("core.err.log");
+            let _ = std::fs::create_dir_all(app_data_dir());
+            // سقفِ حجم: اپ ساعت‌ها در سینی می‌ماند و لاگِ هسته نباید بی‌نهایت رشد کند
+            if std::fs::metadata(&p).map(|m| m.len() > 4_000_000).unwrap_or(false) {
+                let _ = std::fs::remove_file(&p);
+            }
+            let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) else { return };
+            let mut w = std::io::BufWriter::new(f);
+            let mut pending = 0u32;
+            for line in BufReader::new(s).lines().map_while(|l| l.ok()) {
+                // جست‌وجوی processِ هر اتصال روی ویندوز همیشه موفق نیست؛ این خط‌ها
+                // فقط دیسک را می‌خورند و هیچ اطلاعاتی برای کاربر ندارند.
+                if line.contains("Unables to find local process name") { continue; }
+                if writeln!(w, "{line}").is_err() { break; }
+                pending += 1;
+                if pending >= 32 { let _ = w.flush(); pending = 0; }
+            }
+            let _ = w.flush();
+        });
+    }
+}
+
+// آخرین خطاهای هسته — برای اینکه «همه صفر شدند» یک دلیلِ خوانا داشته باشد
+fn core_err_tail(max_lines: usize) -> String {
+    let Ok(t) = std::fs::read_to_string(app_data_dir().join("core.err.log")) else { return String::new() };
+    let mut lines: Vec<&str> = t.lines().filter(|l| !l.trim().is_empty()).collect();
+    if lines.is_empty() { return String::new(); }
+    let start = lines.len().saturating_sub(max_lines);
+    lines.drain(..start);
+    let mut s = lines.join(" | ");
+    if s.len() > 700 { s.truncate(700); s.push('…'); }
+    s
+}
 
 static BIN_DIR: OnceLock<PathBuf> = OnceLock::new();
 pub fn set_bin_dir(p: PathBuf) { let _ = BIN_DIR.set(p); }
@@ -366,7 +405,7 @@ fn sys_proxy_url() -> Option<String> {
     Some(if host.starts_with("http") { host.to_string() } else { format!("http://{host}") })
 }
 
-fn download_file(url: &str, dest: &std::path::Path, min_bytes: u64) -> Result<u64, String> {
+fn download_file(url: &str, dest: &std::path::Path, min_bytes: u64, progress: Option<&dyn Fn(u64, Option<u64>)>) -> Result<u64, String> {
     // ⚠️ قبلاً timeout(240s) روی *کلِ* درخواست بود؛ دانلودِ کند وسطِ راه کشته می‌شد
     // و کاربر پیامِ «دانلود نشد» می‌گرفت. الان تایم‌اوت‌ها مرحله‌ای‌اند (اتصال/خواندن)
     // و یک سقفِ زمانیِ کلی برای کلِ تلاش‌ها داریم.
@@ -389,15 +428,36 @@ fn download_file(url: &str, dest: &std::path::Path, min_bytes: u64) -> Result<u6
                 continue;
             };
             let Ok(mut f) = std::fs::File::create(dest) else { last = "نوشتنِ فایل نشد".into(); continue };
-            match std::io::copy(&mut r.into_reader(), &mut f) {
-                Ok(n) if n >= min_bytes => {
-                    log(format!("دانلود شد: {:.1}MB از {} در {:.0}s", n as f64 / 1e6,
-                        if mirror.is_empty() { "GitHub" } else { mirror }, t0.elapsed().as_secs_f64()));
-                    return Ok(n);
+            // اندازهٔ کل (اگر سرور فرستاد) برای نمایشِ درصدِ دانلود
+            let total: Option<u64> = r.header("Content-Length")
+                .and_then(|s| s.parse().ok());
+            let mut reader = r.into_reader();
+            let mut downloaded: u64 = 0;
+            let mut buf = [0u8; 65536];
+            let mut read_err: Option<String> = None;
+            loop {
+                match std::io::Read::read(&mut reader, &mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        if std::io::Write::write_all(&mut f, &buf[..n]).is_err() {
+                            read_err = Some("نوشتنِ فایل نشد".into()); break;
+                        }
+                        downloaded += n as u64;
+                        if let Some(cb) = progress { cb(downloaded, total); }
+                    }
+                    Err(e) => { read_err = Some(format!("قطع شد: {e}")); break; }
                 }
-                Ok(n) => last = format!("فایلِ ناقص/خطا ({n} بایت)"),
-                Err(err) => last = format!("قطع شد: {err}"),
             }
+            if let Some(e) = read_err {
+                last = e;
+                continue;
+            }
+            if downloaded >= min_bytes {
+                log(format!("دانلود شد: {:.1}MB از {} در {:.0}s", downloaded as f64 / 1e6,
+                    if mirror.is_empty() { "GitHub" } else { mirror }, t0.elapsed().as_secs_f64()));
+                return Ok(downloaded);
+            }
+            last = format!("فایلِ ناقص/خطا ({downloaded} بایت)");
         }
     }
     Err(format!("دانلود نشد — {last}"))
@@ -439,7 +499,7 @@ fn find_file(dir: &std::path::Path, name: &str, prefer: &str) -> Option<PathBuf>
 
 // پوششِ ساده برای بسته‌های هسته (حداقلِ ۵۰۰KB)
 fn download_zip(url: &str, dest: &std::path::Path) -> Result<(), String> {
-    download_file(url, dest, 500_000).map(|_| ())
+    download_file(url, dest, 500_000, None).map(|_| ())
 }
 
 pub fn install_cores() -> Result<String, String> {
@@ -544,9 +604,14 @@ fn stream_settings(net: &str, sec: &str, p: &HashMap<String, String>, host: &str
         let sni = if !g(p, "sni").is_empty() { g(p, "sni") } else if !g(p, "host").is_empty() { g(p, "host") } else { sni_default };
         if !sni.is_empty() { tls["serverName"] = json!(sni); }
         if !g(p, "alpn").is_empty() { tls["alpn"] = json!(g(p, "alpn").split(',').collect::<Vec<_>>()); }
-        // ⚠️ xray v26 فیلد allowInsecure را حذف کرده (خطای «has been removed») —
-        // پارامترِ لینک خوانده می‌شود ولی دیگر به کانفیگ تزریق نمی‌شود؛ گواهی نامعتبر
-        // فقط با REALITY/پین‌کردن قابل عبور است که ساب‌ها خودشان تعیین می‌کنند.
+        // بلیتِ نشستِ TLS: برخلافِ ۱.۰.۰، اتصال‌های بعدی به همان سرور دستِ‌دهیِ کامل
+        // نمی‌خواهند → یک RTT کامل کمتر به ازای هر اتصالِ تازه (روی سرورِ دور
+        // ۱۵۰–۲۵۰ms). دقیقاً همان چیزی که «باز شدنِ صفحه» را کند می‌کند.
+        tls["enableSessionResumption"] = json!(true);
+        // ⚠️ xray v26 فیلد allowInsecure را کامل رد می‌کند (خطای «has been removed») و
+        // معادلش (pinnedPeerCertSha256) به هشِ گواهی نیاز دارد که در لینک نیست. پس این
+        // فیلد به کانفیگِ xray تزریق نمی‌شود؛ کانفیگ‌هایی که insecure می‌خواهند با
+        // sing-box می‌روند (needs_singbox) که هنوز tls.insecure را دارد.
         let _ = (g(p, "allowInsecure"), g(p, "insecure"));
         ss["tlsSettings"] = tls;
     } else if sec == "reality" {
@@ -730,12 +795,13 @@ pub fn fetch_text(u: &str) -> Option<String> {
 // قبلاً هسته‌ها فقط به‌عنوان resource کنارِ اپ نصب می‌شدند؛ اگر نصاب/شبکه نمی‌گذاشت،
 // اپ بدونِ هسته می‌ماند و «هیچ سروری» پیدا نمی‌کرد. حالا هر پنج فایل داخلِ باینری
 // هستند و اولین اجرا در پوشهٔ دادهٔ اپ نوشته می‌شوند — تک‌فایلِ کامل، بدونِ دانلود.
-const EMBED_CORES: [(&str, &[u8]); 5] = [
+const EMBED_CORES: [(&str, &[u8]); 6] = [
     ("xray.exe", include_bytes!("../binaries/xray.exe")),
     ("sing-box.exe", include_bytes!("../binaries/sing-box.exe")),
     ("geoip.dat", include_bytes!("../binaries/geoip.dat")),
     ("wintun.dll", include_bytes!("../binaries/wintun.dll")),
     ("relay.exe", include_bytes!("../binaries/relay.exe")),
+    ("aether.exe", include_bytes!("../binaries/aether.exe")),
 ];
 
 pub fn ensure_cores() {
@@ -1013,7 +1079,7 @@ fn cc_of_name(name: &str) -> String {
 // تغییر است (پیش‌فرض برای buildهای عمومی) — بدونِ هاردکدِ هویت.
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 fn update_repo() -> String {
-    std::env::var("SHABGARD_REPO").unwrap_or_else(|_| "shabgard-app/shabgard".into())
+    std::env::var("SHABGARD_REPO").unwrap_or_else(|_| "mrt0p0l/shabgard".into())
 }
 
 // آخرین نسخهٔ منتشرشده: tag باید شبیه v1.2.3 باشد → "1.2.3"
@@ -1033,6 +1099,15 @@ pub fn check_update() -> Result<Option<String>, String> {
         new > cur
     };
     if newer { Ok(Some(tag)) } else { Ok(None) }
+}
+
+// یادداشتِ انتشارِ آخرین نسخه (برای نمایش در مودالِ آپدیت)
+pub fn update_notes() -> String {
+    let url = format!("https://api.github.com/repos/{}/releases/latest", update_repo());
+    let resp = match ureq::get(&url).set("User-Agent", "Shabgard")
+        .timeout(Duration::from_secs(10)).call() { Ok(r) => r, Err(_) => return String::new() };
+    let j: Value = match resp.into_json() { Ok(v) => v, Err(_) => return String::new() };
+    j["body"].as_str().unwrap_or("").to_string()
 }
 
 // ── بررسیِ امضای نصب‌کنندهٔ آپدیت ─────────────────────────────────────────
@@ -1079,7 +1154,7 @@ fn verify_update_signature(path: &std::path::Path) -> Result<String, String> {
 }
 
 // دانلود installer جدید و اجرا (نصاب خودش اپ را می‌بندد و آپدیت می‌کند)
-pub fn download_update() -> Result<PathBuf, String> {
+pub fn download_update(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let url = format!("https://api.github.com/repos/{}/releases/latest", update_repo());
     let resp = ureq::get(&url)
         .set("User-Agent", "Shabgard")
@@ -1101,9 +1176,32 @@ pub fn download_update() -> Result<PathBuf, String> {
     let Some(url) = dl_url else { return Err("فایل نصب در Releases پیدا نشد".into()) };
     let dest = std::env::temp_dir().join("shabgard-update-setup.exe");
     let _ = std::fs::remove_file(&dest);
-    // ⚠️ قبلاً timeout(600s) روی کلِ دانلود بود: نصابِ ۳۹MB روی نتِ کند (۵۰KB/s)
-    // ~۷۸۰ ثانیه طول می‌کشد و آپدیت همیشه شکست می‌خورد. حالا مرحله‌ای + آینه + پراکسیِ سیستم.
-    let n = download_file(&url, &dest, 20_000_000)
+    use tauri::Emitter;
+    // نویزِ eventها را با throttle کاهش می‌دهیم (حداکثر هر 150ms یا با عوض‌شدنِ درصد)
+    let last_pct = std::cell::Cell::new(-1i32);
+    let last_emit = std::cell::Cell::new(
+        std::time::Instant::now() - std::time::Duration::from_secs(1));
+    let progress_cb = |downloaded: u64, total: Option<u64>| {
+        let percent = total.map(|t| {
+            if t == 0 { 0.0 } else { (downloaded.min(t) as f64 / t as f64) * 100.0 }
+        });
+        let pct_i = percent.map(|p| p as i32).unwrap_or(-1);
+        let now = std::time::Instant::now();
+        if pct_i == last_pct.get()
+            && now.duration_since(last_emit.get()) < std::time::Duration::from_millis(150)
+        {
+            return;
+        }
+        last_pct.set(pct_i);
+        last_emit.set(now);
+        let _ = app.emit("update_progress", serde_json::json!({
+            "stage": "download",
+            "downloaded": downloaded,
+            "total": total,
+            "percent": percent.map(|p| (p * 10.0).round() / 10.0),
+        }));
+    };
+    let n = download_file(&url, &dest, 20_000_000, Some(&progress_cb))
         .map_err(|e| format!("دانلودِ نسخهٔ جدید نشد: {e}"))?;
     // فایلِ نصبِ ویندوزی باید با MZ شروع شود — دانلودِ ناقص/صفحهٔ خطا نباید اجرا شود
     let is_pe = std::fs::File::open(&dest).ok().and_then(|mut f| {
@@ -1115,15 +1213,39 @@ pub fn download_update() -> Result<PathBuf, String> {
         return Err("فایلِ دانلودشده معتبر نیست (ناقص یا مسدود)".into());
     }
     // چکِ MZ فقط «فایلِ PE است» را می‌گوید، نه «همان نصابِ ما است»؛ امضا این را می‌گوید.
-    match verify_update_signature(&dest) {
-        Ok(signer) => log(format!("امضای نصب‌کنندهٔ آپدیت معتبر است: {signer}")),
-        Err(e) => {
-            let _ = std::fs::remove_file(&dest);
-            return Err(format!("آپدیت متوقف شد — {e}"));
+    // فقط وقتی ناشر در زمانِ بیلد قفل شده باشد امضا را الزام می‌کنیم؛ وگرنه
+    // نصاب‌های بدونِ امضا (که در اکثرِ ریلیزها هست) آپدیت را مسدود می‌کنند.
+    if UPDATE_PUBLISHER.is_some() {
+        match verify_update_signature(&dest) {
+            Ok(signer) => log(format!("امضای نصب‌کنندهٔ آپدیت معتبر است: {signer}")),
+            Err(e) => {
+                let _ = std::fs::remove_file(&dest);
+                return Err(format!("آپدیت متوقف شد — {e}"));
+            }
         }
+    } else {
+        log("ناشرِ آپدیت قفل نشده — بررسیِ امضا رد شد");
     }
     log(format!("نسخهٔ جدید دانلود شد ({:.1}MB)", n as f64 / 1e6));
     Ok(dest)
+}
+
+// آینه‌های یک URLِ raw.githubusercontent برای دسترسی روی نت‌های فیلتر (مثل مخابرات).
+// ورودی: https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}
+fn gen_mirrors(url: &str) -> Vec<String> {
+    let prefix = "https://raw.githubusercontent.com/";
+    if !url.starts_with(prefix) { return vec![]; }
+    let rest = &url[prefix.len()..];
+    let parts: Vec<&str> = rest.splitn(4, '/').collect();
+    if parts.len() < 4 { return vec![]; }
+    let (owner, repo, branch, path) = (parts[0], parts[1], parts[2], parts[3]);
+    vec![
+        format!("https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}"),
+        format!("https://fastly.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}"),
+        format!("https://cdn.statically.io/gh/{owner}/{repo}/{branch}/{path}"),
+        format!("https://ghproxy.net/{url}"),
+        format!("https://raw.gitmirror.com/{owner}/{repo}/{branch}/{path}"),
+    ]
 }
 
 pub fn list_from_subs_mode(subs: &[String], manual: &[String], game: bool) -> Vec<Server> {
@@ -1144,10 +1266,21 @@ pub fn list_from_subs_mode(subs: &[String], manual: &[String], game: bool) -> Ve
     for l in manual { push(l, &mut out, &mut seen); }
     // در حالتِ گیم، سابِ گیم اول می‌آید تا بهترین‌های بازی بالای لیست باشند
     let (cloud, game_sub) = (deobf(CLOUD_SUB_B64), deobf(GAME_SUB_B64));
+    // آینه‌های سابِ ابری — روی خیلی از نت‌ها (مثل مخابرات) raw.githubusercontent
+    // فیلتر/کند است؛ آینه‌ها احتمالِ دسترسی را چند برابر می‌کنند تا دست‌کم یکی
+    // از کانفیگ‌هایِ کیوریت‌شدهٔ خودمان برسد.
+    let cloud_mirrors = gen_mirrors(&cloud);
+    let game_mirrors = gen_mirrors(&game_sub);
     let mut all: Vec<String> = if game {
-        vec![game_sub, cloud]
+        let mut v = vec![game_sub];
+        v.extend(game_mirrors);
+        v.push(cloud);
+        v.extend(cloud_mirrors.clone());
+        v
     } else {
-        vec![cloud]
+        let mut v = vec![cloud];
+        v.extend(cloud_mirrors);
+        v
     };
     // منابعِ عمومی — تنوعِ سرور؛ هر کدام که در دسترس بود اضافه می‌شود
     all.extend(PUBLIC_SUBS.iter().map(|s| s.to_string()));
@@ -1163,6 +1296,10 @@ pub fn list_from_subs_mode(subs: &[String], manual: &[String], game: bool) -> Ve
             for l in dec.lines() { push(l, &mut out, &mut seen); }
         }
     }
+    // فالبکِ تعبیه‌شده — حتی اگر هیچ سابی در دسترس نبود، دست‌کم کانفیگ‌های
+    // آخرینِ build موجود باشند (بدون تکرار، به‌خاطرِ seen).
+    let dec = if FALLBACK_SUB.contains("://") { FALLBACK_SUB.to_string() } else { b64_str(FALLBACK_SUB) };
+    for l in dec.lines() { push(l, &mut out, &mut seen); }
     out
 }
 
@@ -1179,13 +1316,31 @@ fn port_up(port: u16, ms: u64) -> bool {
     let dl = Instant::now() + Duration::from_millis(ms);
     while Instant::now() < dl {
         if TcpStream::connect_timeout(&format!("127.0.0.1:{port}").parse().unwrap(), Duration::from_millis(200)).is_ok() { return true; }
-        std::thread::sleep(Duration::from_millis(120));
+        // ۳۰ms به‌جای ۱۲۰ms: اتصالِ محلی یا فوراً رد می‌شود یا آماده است؛ با ۱۲۰ms
+        // به‌طورِ میانگین ~۶۰ms از «زمانِ وصل شدن» فقط در خوابِ همین حلقه می‌رفت.
+        std::thread::sleep(Duration::from_millis(30));
     }
     false
 }
 
 // تأییدِ واقعیِ اتصال از طریقِ پراکسیِ محلی (نه فقط «پورت باز است»).
 // یک درخواستِ واقعی می‌زند؛ اگر جواب نداد یعنی سرور/کانفیگ مرده و نباید «متصل» بگوییم.
+// پروبِ سریعِ پیش از ست‌کردنِ پراکسیِ سیستم: اگر تونل واقعاً ترافیک رد نمی‌کند،
+// اصلاً پراکسیِ ویندوز را عوض نکن تا «متصل شد» ولی اینترنتِ قطع‌شده نبینیم.
+fn probe_proxy_quick(port: u16) -> bool {
+    for url in [
+        "https://www.gstatic.com/generate_204",
+        "http://cp.cloudflare.com/generate_204",
+    ] {
+        let Ok(px) = ureq::Proxy::new(&format!("http://127.0.0.1:{port}")) else { continue };
+        let agent = ureq::AgentBuilder::new().proxy(px).timeout(Duration::from_secs(5)).build();
+        if let Ok(r) = agent.get(url).call() {
+            if r.status() == 204 || r.status() == 200 { return true; }
+        }
+    }
+    false
+}
+
 fn probe_proxy(port: u16) -> bool {
     // اول https (چون سایت‌های واقعی https هستند و بعضی سرورها پورت ۸۰ را می‌بندند —
     // همین باعث می‌شد سرورِ سالم «جواب نداد» تشخیص داده شود)، بعد http به‌عنوانِ پشتیبان.
@@ -1207,14 +1362,37 @@ fn probe_proxy(port: u16) -> bool {
 // اگر سرور واقعاً مرده باشد، با پیامِ روشن قطع می‌شود؛ پراکسیِ علی دست‌نخورده می‌ماند.
 fn verify_async(port: u16, my_gen: u64) {
     std::thread::spawn(move || {
-        if probe_proxy(port) || probe_proxy(port) {
+        // چند تلاش با فاصله: روی نت‌های DPIدار یک لحظهٔ بد (یا یک پروبِ ردشده) نباید
+        // تونلِ سالم را قطع کند — قبلاً دو تلاشِ پشتِ‌سرهم (که با خطای سریع در ~۱ ثانیه
+        // تمام می‌شد) باعث «وصل می‌شود، یک ثانیه اینترنت می‌آید، بعد قطع» می‌شد.
+        let mut ok = false;
+        for attempt in 0..3u32 {
+            if probe_proxy(port) { ok = true; break; }
+            if attempt < 2 {
+                let alive = { let g = eng().lock().unwrap(); g.connected && g.port == port };
+                if !alive { return; }
+                std::thread::sleep(Duration::from_secs(2));
+            }
+        }
+        if ok {
             if cur_gen() == my_gen { exits_iran(port); }
             return;
         }
-        let alive = { let g = eng().lock().unwrap(); g.connected && g.port == port };
+        let (alive, frag, link) = {
+            let g = eng().lock().unwrap();
+            (g.connected && g.port == port, g.frag_active, g.link.clone())
+        };
         if alive && cur_gen() == my_gen {
-            log("⚠️ این سرور جواب نداد (فیلتر یا کانفیگِ مرده) — قطع شد");
-            disconnect();
+            // سیستم‌تست حذف شد: probe ناموفق اتصال را قطع نمی‌کند.
+            // فقط اگر Fragment فعال بود، یک‌بار بدونِ Fragment امتحان می‌کنیم.
+            if frag {
+                if let Some(l) = link {
+                    let (_, bypass, mux, apps) = last_opts().lock().unwrap().clone();
+                    log("⚠️ با Fragment جواب نداد — بدونِ Fragment دوباره تلاش می‌کنم");
+                    let _ = connect_via(&l, false, bypass, None, mux, apps);
+                }
+            }
+            log("⚠️ probe اولیه ناموفق بود ولی هسته زنده است — اتصال حفظ شد");
         }
     });
 }
@@ -1284,9 +1462,80 @@ pub fn best_cached_link() -> Option<String> {
         })
         .collect();
     // اول کم‌پینگ‌ترین‌های «سرعت‌دار»؛ سرورِ پینگِ خوبِ بی‌سرعت فقط آخرین گزینه است
-    let slow = |k: i64| if k < SPEED_MIN_KBPS as i64 { 1 } else { 0 };
+    let slow = |k: i64| if k > 0 && k < SPEED_MIN_KBPS as i64 { 1 } else { 0 };
     let best = rows.iter().min_by_key(|(p, k, _)| (slow(*k), *p))?;
     Some(best.2.clone())
+}
+
+// ── Failover: سوئیچِ خودکار به سرورِ بعدی ─────────────────────────────────
+// وقتی سرور وسطِ جلسه فیلتر/کشته می‌شود، «قطع شد — دوباره وصل شو» تجربهٔ بدی است.
+// اینجا از همان کشِ نتایجِ تست بهترین سرورِ *دیگر* انتخاب و بی‌صدا وصل می‌شود.
+// ضدِ حلقه: حداکثر یک سوئیچ در ۹۰ ثانیه، فقط از نتایجِ کمتر از ۶ ساعت.
+fn last_opts() -> &'static Mutex<(bool, bool, bool, Vec<String>)> {
+    static O: OnceLock<Mutex<(bool, bool, bool, Vec<String>)>> = OnceLock::new();
+    O.get_or_init(|| Mutex::new((false, false, false, Vec::new())))
+}
+fn failover_info() -> &'static Mutex<Option<(String, i64)>> {
+    static F: OnceLock<Mutex<Option<(String, i64)>>> = OnceLock::new();
+    F.get_or_init(|| Mutex::new(None))
+}
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+// رابط این را در pollTick می‌خواند و یک‌بار پیامِ «به سرورِ بعدی سوئیچ شد» می‌دهد
+pub fn take_failover() -> Option<(String, i64)> {
+    failover_info().lock().unwrap().take()
+}
+
+// امتیازِ یک سرور برای انتخاب: کم = بهتر
+fn result_score(ping: i64, kbps: i64, jitter: i64) -> i64 {
+    // kbps == 0 یعنی «سرعت اندازه‌گیری نشده» (تستِ سبکِ پس‌زمینه) — جریمه ندارد
+    let slow = if kbps == 0 || kbps >= SPEED_MIN_KBPS as i64 { 0 } else { 350 };
+    ping + jitter * 2 + slow
+}
+
+fn best_other_link(prev: &str) -> Option<String> {
+    let txt = std::fs::read_to_string(app_data_dir().join("last_results.json")).ok()?;
+    let v: Value = serde_json::from_str(&txt).ok()?;
+    let now = now_ms();
+    v["results"].as_array()?
+        .iter()
+        .filter_map(|r| {
+            let link = r["link"].as_str()?.to_string();
+            if link == prev { return None; }
+            let ping = r["ping"].as_i64()?;
+            if ping < 0 { return None; }
+            let t = r["t"].as_i64().unwrap_or(0);
+            if now - t > 12 * 3600 * 1000 { return None; }
+            let kbps = r["kbps"].as_i64().unwrap_or(0);
+            let jitter = r["jitter"].as_i64().unwrap_or(0);
+            Some((result_score(ping, kbps, jitter), link))
+        })
+        .min_by_key(|(s, _)| *s)
+        .map(|(_, l)| l)
+}
+
+// از داخلِ خودِ watchdog صدا زده می‌شود؛ با موفقیت، نسل عوض می‌شود و watchdogِ
+// قدیمی باید بلافاصله return کند.
+fn failover_to_next(from: &str, why: &str) -> bool {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static LAST: AtomicI64 = AtomicI64::new(0);
+    let now = now_ms();
+    if now - LAST.load(Ordering::SeqCst) < 90_000 { return false; }
+    let Some(next) = best_other_link(from) else { return false; };
+    LAST.store(now, Ordering::SeqCst);
+    log(format!("{why} — سوئیچِ خودکار به: {}", remark_of(&next)));
+    let (frag, bypass, mux, apps) = { last_opts().lock().unwrap().clone() };
+    match connect_via(&next, frag, bypass, None, mux, apps) {
+        Ok(()) => {
+            *failover_info().lock().unwrap() = Some((remark_of(&next), now));
+            log("🔁 failover انجام شد — تونل روی سرورِ جدید بالا آمد");
+            true
+        }
+        Err(e) => { log(format!("سوئیچِ خودکار نشد: {e}")); false }
+    }
 }
 
 // ── موتورِ سریعِ تست: یک پروسهٔ هسته، N اینباند ──────────────────────────────
@@ -1322,7 +1571,8 @@ fn build_multi_inbound_config(entries: &[(String, u16)]) -> Option<Value> {
     if inbounds.is_empty() { return None; }
     Some(json!({
         "log": { "loglevel": "error" },
-        "dns": { "servers": ["https://1.1.1.1/dns-query", "1.1.1.1"] },
+        // DoH اول (روی نتِ مسموم مثلِ همراه‌اول DNSِ محلی جوابِ جعلی می‌دهد)، بعد resolverِ سیستم
+        "dns": { "servers": ["https://1.1.1.1/dns-query", "localhost"], "queryStrategy": "UseIPv4" },
         "inbounds": inbounds,
         "outbounds": outs,
         "routing": { "domainStrategy": "AsIs", "rules": rules }
@@ -1383,36 +1633,49 @@ const REAL_DELAY_URLS: [&str; 2] = [
 
 fn probe_ok(r: &ureq::Response) -> bool { r.status() == 204 || r.status() == 200 }
 
-fn real_delay_via_proxy(port: u16) -> Option<i32> {
-    if !port_up(port, 1200) { return None; }
+// یک پاس برای هر کانفیگ: n درخواستِ ۲۰۴ پشتِ‌سرهم روی *همان* agent (اتصالِ گرم،
+// بدونِ دستِ‌دهیِ مجدد). قبلاً این تابع خودش «بهترینِ ۲ نمونه» را برمی‌گرداند و
+// worker سه‌بار صدایش می‌زد → تا ۶ درخواست برای یک کانفیگ، و جیتر هم از اختلافِ
+// همان بهترین‌ها ساخته می‌شد (نویزِ اندازه‌گیری، نه ناپایداریِ واقعی).
+fn delay_samples_via_proxy(port: u16, n: usize) -> Vec<i32> {
+    if !port_up(port, 1200) { return Vec::new(); }
     for url in REAL_DELAY_URLS {
-        let Ok(px) = ureq::Proxy::new(&format!("http://127.0.0.1:{port}")) else { return None };
-        // ⚠️ یک Agent برای *هر دو* نمونه: نمونهٔ دوم روی همان اتصالِ TCP می‌رود
-        // (۱ RTT). قبلاً هر نمونه Agent و اتصالِ تازه بود و روی HTTPS، عدد ~۴ برابرِ
-        // RTTِ واقعی درمی‌آمد (۳۱۵ms در حالی که live_pingِ همان تونل ۱۳۱ms بود).
+        let Ok(px) = ureq::Proxy::new(&format!("http://127.0.0.1:{port}")) else { return Vec::new() };
         let agent = ureq::AgentBuilder::new()
             .proxy(px)
             .timeout(Duration::from_secs(6))
             .build();
-        let mut best: Option<i32> = None;
-        for _ in 0..2 {
+        let mut samples = Vec::with_capacity(n.max(1));
+        for _ in 0..n.max(1) {
             let t0 = Instant::now();
             match agent.get(url).call() {
                 Ok(r) if probe_ok(&r) => {
                     let ms = (t0.elapsed().as_millis() as i32).max(1);
-                    best = Some(best.map_or(ms, |b| b.min(ms)));
+                    samples.push(ms);
+                    // سرورِ کند: نمونهٔ بیشتر فقط تست را طول می‌دهد
+                    if ms > JITTER_SAMPLE_MAX_MS { break; }
                 }
                 // این مقصد از این مسیر جواب نداد (فیلترِ پورت/میزبان) → مقصدِ بعدی
                 _ => break,
             }
         }
-        if best.is_some() { return best; }
+        if !samples.is_empty() { return samples; }
     }
-    None
+    Vec::new()
 }
 
-// پینگ از داخلِ پروسهٔ مشترکِ تست
-fn ping_via_shared(port: u16) -> Option<i32> { real_delay_via_proxy(port) }
+// (پینگ، جیتر) از نمونه‌های یک پاس. نمونهٔ اول دستِ‌دهیِ اتصال را هم در خود دارد،
+// پس در جیتر شمرده نمی‌شود؛ پینگ میانه است تا یک نمونهٔ کند عدد را خراب نکند.
+fn ping_jitter(samples: &[i32]) -> (i32, i32) {
+    if samples.is_empty() { return (-1, 0); }
+    let mut sorted = samples.to_vec();
+    sorted.sort_unstable();
+    let ping = sorted[(sorted.len() - 1) / 2];
+    let warm = if samples.len() > 1 { &samples[1..] } else { samples };
+    let lo = warm.iter().min().copied().unwrap_or(ping);
+    let hi = warm.iter().max().copied().unwrap_or(ping);
+    (ping, (hi - lo).max(0))
+}
 
 // ── تستِ دانلودِ واقعی (KB/s) ───────────────────────────────────────────────
 // پینگ فقط یک درخواستِ ۲۰۴ است: سرورِ شلوغ/سقف‌دار همان را سریع جواب می‌دهد ولی
@@ -1433,17 +1696,37 @@ fn speed_url(nbytes: usize) -> String {
     format!("https://speed.cloudflare.com/__down?bytes={nbytes}")
 }
 const SPEED_FALLBACK_URL: &str = "https://proof.ovh.net/files/10Mb.dat"; // اگر کلادفلر روی سرور فیلتر باشد
+// مقصدِ جایگزینِ ارزان و پرسرعت: روی بعضی نت‌ها (همراه‌اول) خودِ کلادفلر/او‌وی‌اچ کند است
+// و سرورِ سالم «بی‌سرعت» دیده می‌شود؛ jsDelivr روی همان نت‌ها سریع است.
+const SPEED_ALT_URL: &str = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 const SPEED_MIN_KBPS: i32 = 20;       // کمتر از این = کند/نزدیکِ صفر (تهٔ لیست)
-const SPEED_CAP_MS: u64 = 1500;
-const SPEED_MAX_BYTES: usize = 524_288;
+const SPEED_CAP_MS: u64 = 1200;
+// ⚠️ مصرفِ اینترنت: هر نمونه از تونل دانلود می‌شود و روی سیم‌کارت حساب دارد. قبلاً
+// ۵۱۲KB + نمونهٔ ۱MBِ تلاشِ دوم (که تقریباً هر سرورِ کندی می‌گرفت) ≈ ۱٫۵MB برای هر
+// کانفیگ بود؛ «تستِ همه» با ۹۰ کانفیگ نزدیکِ ۱۳۵MB می‌خورد. حالا ۲۵۶KB با تلاشِ دومِ
+// ۵۱۲KB (بدترین حالت ۷۶۸KB، نصفِ قبل) — رتبه‌بندی همان می‌ماند، مصرف نصف.
+const SPEED_MAX_BYTES: usize = 262_144;
 const SPEED_RETRY_KBPS: i32 = 300;    // زیرِ این یعنی نمونه احتمالاً «گیر» کرده، نه اینکه سرور کند باشد
-const SPEED_RETRY_BYTES: usize = 1_048_576;
+const SPEED_RETRY_BYTES: usize = 524_288;
 const SPEED_ESCALATE_KBPS: i32 = 4000; // از این سریع‌تر = نمونهٔ بزرگ‌تر، وگرنه دقتِ زمان‌سنجی عدد را می‌بَرد
-const SPEED_ESCALATE_BYTES: usize = 2_097_152;
+const SPEED_ESCALATE_BYTES: usize = 1_048_576;
 const SPEED_FLOOR_S: f64 = 0.02;      // کفِ مخرج؛ سقفِ نظری ۲۵ MB/s، بالاتر از آن عدد محافظه‌کارانه می‌شود
+const SPEED_PARALLEL_BYTES: usize = 196_608; // هر استریم در سنجشِ دو-موازی (۱۹۲KB)
 
-// یک نمونهٔ دانلود؛ فقط بدنه را زمان می‌گیرد (اتصال/TLS نباید در عدد بیاید)
-fn speed_measure(agent: &ureq::Agent, url: &str, want: usize) -> Option<i32> {
+// ── بودجهٔ مصرفِ تست ────────────────────────────────────────────────────────
+// هر بایتِ تست از تونل و از حجمِ کاربر کم می‌شود؛ «تستِ همه» نباید بی‌سقف باشد.
+// با ۳۲MB سقف، ۴۰–۵۰ کانفیگ واقعاً سرعت‌سنجی می‌شوند و بقیه فقط پینگ می‌گیرند.
+const TEST_BUDGET_MB: u64 = 32;
+static TEST_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+fn test_bytes() -> u64 { TEST_BYTES.load(std::sync::atomic::Ordering::Relaxed) }
+fn budget_left() -> u64 { (TEST_BUDGET_MB * 1_048_576).saturating_sub(test_bytes()) }
+
+// یک نمونهٔ دانلود؛ فقط بدنه را زمان می‌گیرد (اتصال/TLS نباید در عدد بیاید).
+// bool سوم = بدنه کامل آمد؛ بدنهٔ نصفه سرعتِ واقعی نیست.
+fn speed_fetch(agent: &ureq::Agent, url: &str, want: usize) -> Option<(usize, f64, bool)> {
+    // بودجه تمام شده → هیچ بایتی دانلود نکن
+    if budget_left() < 16 * 1024 { return None }
+    let want = want.min(budget_left() as usize);
     let resp = agent.get(url).call().ok()?;
     // ۲۰۶ هم مجاز است (سرورِ پشتیبان ممکن است Range بدهد)
     if !matches!(resp.status(), 200 | 204 | 206) { return None }
@@ -1460,9 +1743,43 @@ fn speed_measure(agent: &ureq::Agent, url: &str, want: usize) -> Option<i32> {
             Err(_) => break,
         }
     }
+    TEST_BYTES.fetch_add(total as u64, std::sync::atomic::Ordering::Relaxed);
     if total == 0 { return None }            // این مسیر داده نداد → مسیرِ بعدی
-    let secs = t_body.elapsed().as_secs_f64().max(SPEED_FLOOR_S);
-    Some(((total as f64 / 1024.0 / secs) as i32).max(1))
+    Some((total, t_body.elapsed().as_secs_f64().max(SPEED_FLOOR_S), total >= want))
+}
+
+fn kbps_of(bytes: usize, secs: f64) -> i32 { ((bytes as f64 / 1024.0 / secs) as i32).max(1) }
+
+// بدنهٔ ناقص = سروری که استریم را نگه نمی‌دارد (فیلترِ پس از N کیلوبایت): تهٔ لیست،
+// نه سرعتِ کامل. عددِ ۱ از SPEED_MIN_KBPS کمتر است و رتبه‌بندی می‌فرستدش آخر.
+fn speed_score(bytes: usize, secs: f64, complete: bool) -> i32 {
+    if !complete { return 1 }
+    kbps_of(bytes, secs)
+}
+
+fn speed_measure(agent: &ureq::Agent, url: &str, want: usize) -> Option<i32> {
+    let (bytes, secs, complete) = speed_fetch(agent, url, want)?;
+    Some(speed_score(bytes, secs, complete))
+}
+
+// خوب‌کارکرد با دو استریمِ موازی: مرورگر و استریم هم چند اتصالِ هم‌زمان باز می‌کنند و
+// تک‌استریم توانِ واقعی را کمتر نشان می‌دهد. فقط برای سرورهای سریع اجرا می‌شود تا
+// برای سرورِ کند نه عدد عوض شود و نه دیتا هدر برود.
+fn speed_two_streams(agent: &ureq::Agent, per_stream: usize) -> Option<i32> {
+    if budget_left() < (per_stream as u64) * 2 + 16 * 1024 { return None }
+    let t0 = Instant::now();
+    let mut hs = Vec::new();
+    for i in 0..2u32 {
+        let a = agent.clone();
+        let url = format!("{}&stream={i}", speed_url(per_stream));
+        hs.push(std::thread::spawn(move || speed_fetch(&a, &url, per_stream)));
+    }
+    let parts: Vec<(usize, f64, bool)> = hs.into_iter().filter_map(|h| h.join().ok()).flatten().collect();
+    // یک استریمِ نصفه عددِ جمعی را بی‌معنا می‌کند → عددِ تک‌استریمِ کامل معتبرتر است
+    if parts.is_empty() || parts.iter().any(|p| !p.2) { return None }
+    let total: usize = parts.iter().map(|p| p.0).sum();
+    if total == 0 { return None }
+    Some(kbps_of(total, t0.elapsed().as_secs_f64().max(SPEED_FLOOR_S)))
 }
 
 fn speed_via_proxy(port: u16) -> Option<i32> {
@@ -1480,14 +1797,25 @@ fn speed_via_proxy(port: u16) -> Option<i32> {
             let k2 = speed_measure(&agent, &speed_url(SPEED_ESCALATE_BYTES), SPEED_ESCALATE_BYTES);
             return Some(k2.map_or(k, |k2| k2.max(k)));
         }
-        if k >= SPEED_RETRY_KBPS { return Some(k) }
+        if k >= SPEED_RETRY_KBPS {
+            // سرورِ خوب: با دو استریمِ موازی دقیق‌تر بسنج (اگر بودجه اجازه بدهد)
+            if let Some(k2) = speed_two_streams(&agent, SPEED_PARALLEL_BYTES) { return Some(k2.max(k)) }
+            return Some(k)
+        }
         // نمونهٔ کوچک کند بود — با حجمِ بیشتر (که فازِ شروع را پشتِ سر می‌گذارد) دوباره بسنج
         if let Some(k2) = speed_measure(&agent, &speed_url(SPEED_RETRY_BYTES), SPEED_RETRY_BYTES) {
             return Some(k2.max(k));
         }
+        // هنوز کند است: شاید خودِ مقصد روی این نت کند باشد؛ مقصدِ جایگزین را هم امتحان کن
+        if k < SPEED_MIN_KBPS && budget_left() > 8 * 1_048_576 {
+            if let Some(ka) = speed_measure(&agent, SPEED_ALT_URL, SPEED_MAX_BYTES) {
+                if ka > k { return Some(ka); }
+            }
+        }
         return Some(k);
     }
-    speed_measure(&agent, SPEED_FALLBACK_URL, SPEED_RETRY_BYTES)
+    speed_measure(&agent, SPEED_ALT_URL, SPEED_MAX_BYTES)
+        .or_else(|| speed_measure(&agent, SPEED_FALLBACK_URL, SPEED_RETRY_BYTES))
 }
 
 // تستِ دسته‌ای: اول TCP موازی (سریع، مرده‌ها کنار)، بعد تستِ واقعیِ فقط زنده‌ها (سقف‌دار).
@@ -1569,12 +1897,14 @@ fn launch_shared(core: Core, entries: &[(String, u16)], my_gen: u64, procs: &mut
     let mut cmd = Command::new(bin(name));
     cmd.arg("run").arg("-c").arg(&tmp);
     if core == Core::Xray { cmd.env("XRAY_LOCATION_ASSET", asset_dir()); }
+    // خطاهای هستهٔ مشترک را نگه دار؛ وگرنه «همه صفر شدند» هیچ دلیلی در لاگ ندارد
     let mut c = match cmd.creation_flags(NOWIN)
-        .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn()
+        .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn()
     {
         Ok(c) => c,
         Err(e) => { log(format!("اجرای {name} نشد: {e}")); let _ = std::fs::remove_file(&tmp); return; }
     };
+    attach_core_log(&mut c);
     adopt(c.id());
     // صبر تا همهٔ اینباندها بالا بیایند (یک بار، نه per-config) یا هسته بمیرد
     let dl = Instant::now() + Duration::from_secs(if core == Core::Xray { 6 } else { 8 });
@@ -1606,30 +1936,45 @@ fn launch_shared(core: Core, entries: &[(String, u16)], my_gen: u64, procs: &mut
     procs.0.push((c, tmp));
 }
 
-const MAX_TCP_TEST: usize = 120;   // سقفِ کانفیگ‌های TCP-محور در فاز۲ (به ترتیبِ کمترین RTT)
-const MAX_UDP_TEST: usize = 120;    // سقفِ hy2/tuic/wg/anytls
+const MAX_TCP_TEST: usize = 2000;   // سقفِ کانفیگ‌های TCP-محور در فاز۲ (به ترتیبِ کمترین RTT)
+const MAX_UDP_TEST: usize = 2000;    // سقفِ hy2/tuic/wg/anytls
+// هدف: تا وقتی ۱۰ کانفیگ با پینگ زیر ۴۰۰ نداریم، تست ادامه یابد (early-exit در worker loop)
+const GOOD_PING_TARGET: i32 = 400;
+const GOOD_COUNT_TARGET: usize = 25;
+// جیتر: یک نمونه فقط «شانس» است؛ سروری که یک‌بار ۱۲۰ms و بارِ بعد ۶۰۰ms می‌دهد
+// برای تماس/بازی بدتر از سرورِ پایدارِ ۲۰۰ms است. هر کانفیگ در یک پاس
+// PING_SAMPLES نمونه می‌گیرد و میانه/اختلاف همان‌جا حساب می‌شود.
+const PING_SAMPLES: usize = 3;
+// کندتر از این = سرورِ آخرِ لیست؛ نمونهٔ بیشتری گرفته نمی‌شود.
+const JITTER_SAMPLE_MAX_MS: i32 = 900;
+// بعد از این تعداد نمونه، آستانهٔ «سرورِ خوب» از میانهٔ خودِ نت ساخته می‌شود
+// (آستانهٔ ثابتِ ۴۰۰ روی نتِ کند هیچ‌وقت پر نمی‌شد و روی نتِ سریع سخت‌گیر نبود).
+const ADAPT_SAMPLES: usize = 24;
 const TEST_WORKERS: usize = 12;
 
 // خروجی: (پینگ، سرعت KB/s) برای هر کانفیگ — پینگِ منفی یعنی مرده/بی‌مصرف
-pub fn test_batch<F: Fn(usize, i32, i32) + Send + Sync + 'static>(links: &[String], ping_only: bool, on: F) -> Vec<(i32, i32)> {
+pub fn test_batch<F: Fn(usize, i32, i32) + Send + Sync + 'static>(links: &[String], ping_only: bool, on: F) -> Vec<(i32, i32, i32)> {
     use std::sync::atomic::Ordering;
     // ورودیِ دوم ممنوع — پروسهٔ مشترک و اسلاتِ sing-box فقط یک‌جا قابل مدیریت‌اند
     if test_running().swap(true, Ordering::SeqCst) {
         log("تست دیگری در جریان است");
-        return vec![(-1, 0); links.len()];
+        // -2 = تست‌نشده؛ «مرده» (-1) نیست و نباید در کش/آمار خراب ثبت شود
+        return vec![(-2, 0, 0); links.len()];
     }
     let _guard = TestGuard;   // با خروج (حتی panic) پرچم را برمی‌گرداند
     test_batch_inner(links, ping_only, on)
 }
 
-fn test_batch_inner<F: Fn(usize, i32, i32) + Send + Sync + 'static>(links: &[String], ping_only: bool, on: F) -> Vec<(i32, i32)> {
+fn test_batch_inner<F: Fn(usize, i32, i32) + Send + Sync + 'static>(links: &[String], ping_only: bool, on: F) -> Vec<(i32, i32, i32)> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     let n = links.len();
     if n == 0 { return vec![]; }
     log(format!("شروعِ تستِ {} سرور (TCP + هستهٔ مشترک + دانلودِ واقعی)…", n));
+    TEST_BYTES.store(0, std::sync::atomic::Ordering::Relaxed);   // بودجهٔ این اجرا از صفر
     let links = Arc::new(links.to_vec());
-    let res = Arc::new(Mutex::new(vec![(-1i32, 0i32); n]));
+    // (پینگ، سرعت KB/s، جیتر ms) — جیتر برای رتبه‌بندی و failover استفاده می‌شود
+    let res = Arc::new(Mutex::new(vec![(-1i32, 0i32, 0i32); n]));
 
     // ── فاز ۱: TCP موازی (RTT را هم نگه می‌داریم تا بهترین‌ها اول تست شوند) ──
     let rtt = Arc::new(Mutex::new(vec![-1i32; n]));
@@ -1684,10 +2029,20 @@ fn test_batch_inner<F: Fn(usize, i32, i32) + Send + Sync + 'static>(links: &[Str
     struct Job { gi: usize, port: u16 }
     let mut procs = ProcSet(vec![]);
     let mut jobs: Vec<Job> = vec![];
+    // کانفیگ‌های TCP با گواهیِ insecure را xray v26 اصلاً نمی‌پذیرد → با sing-box تست شوند
+    let mut xr_idx: Vec<usize> = vec![];
+    let mut sb_idx: Vec<usize> = udp_idx.clone();
+    for &i in tcp_idx.iter() {
+        if needs_singbox(&links[i]) { sb_idx.push(i); } else { xr_idx.push(i); }
+    }
+    if !sb_idx.is_empty() && sb_idx.len() > udp_idx.len() {
+        log(format!("{} کانفیگِ insecure با sing-box تست می‌شوند (xray v26 آن‌ها را رد می‌کند)",
+            sb_idx.len() - udp_idx.len()));
+    }
     for core in [Core::Xray, Core::SingBox] {
         let (name, idxs): (&str, &Vec<usize>) = match core {
-            Core::Xray => ("xray.exe", &tcp_idx),
-            Core::SingBox => ("sing-box.exe", &udp_idx),
+            Core::Xray => ("xray.exe", &xr_idx),
+            Core::SingBox => ("sing-box.exe", &sb_idx),
         };
         if idxs.is_empty() { continue; }
         if !core_exists(name) { log_missing_core(name); continue; }
@@ -1719,34 +2074,89 @@ fn test_batch_inner<F: Fn(usize, i32, i32) + Send + Sync + 'static>(links: &[Str
     let on = Arc::new(on);   // closure بینِ workerها share شود (Clone لازم نیست)
     // پینگِ خام (قبل از گیتِ سرعت) — برای چترِ ایمنیِ پایینِ همین تابع
     let rawv = Arc::new(Mutex::new(vec![-1i32; n]));
+    // شمارندهٔ کانفیگ‌هایِ خوب (پینگ < ۴۰۰) — وقتی به ۱۰ رسید، تست متوقف می‌شود
+    let good_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // آستانهٔ «خوب» که با خودِ نت تنظیم می‌شود + نمونه‌های اولیه برای محاسبهٔ میانه
+    let good_thr = Arc::new(std::sync::atomic::AtomicI32::new(GOOD_PING_TARGET));
+    let seen = Arc::new(Mutex::new(Vec::<i32>::new()));
     let mut workers = vec![];
     for _ in 0..nworkers {
-        let (jobs, res, on, rawv) = (jobs.clone(), res.clone(), on.clone(), rawv.clone());
+        let (jobs, res, on, rawv, good_count, stop, good_thr, seen) = (jobs.clone(), res.clone(), on.clone(), rawv.clone(), good_count.clone(), stop.clone(), good_thr.clone(), seen.clone());
         workers.push(std::thread::spawn(move || loop {
             if cur_gen() != my_gen { break; }
+            if stop.load(std::sync::atomic::Ordering::SeqCst) { break; }
             let job = { let mut j = jobs.lock().unwrap(); j.pop() };
             let Some(job) = job else { break };
-            let ping = ping_via_shared(job.port).unwrap_or(-1);
+            // ── یک پاسِ اندازه‌گیری، سه نمونه ──
+            // سه نمونه == سه درخواست (قبلاً هر «نمونه» خودش ۲ درخواست بود → ۶).
+            // ping_only (تازه‌سازیِ پس‌زمینه هنگامِ اتصال) فقط یک نمونه می‌گیرد تا
+            // پهنای‌باندِ تونلِ فعال خورده نشود.
+            let n = if ping_only { 1 } else { PING_SAMPLES };
+            let (ping, jitter) = ping_jitter(&delay_samples_via_proxy(job.port, n));
             rawv.lock().unwrap()[job.gi] = ping;
+            // ── آستانهٔ تطبیقی ── بعد از ۲۴ نمونهٔ سالم، «خوب» از میانهٔ خودِ نت
+            // ساخته می‌شود (بین ۳۰۰ و ۹۰۰ms) تا روی نتِ کند لیست خالی نشود و روی نتِ
+            // سریع، سرورهای متوسط هم «خوب» حساب نشوند.
+            if ping >= 0 {
+                let mut s = seen.lock().unwrap();
+                if s.len() < ADAPT_SAMPLES {
+                    s.push(ping);
+                    if s.len() == ADAPT_SAMPLES {
+                        let mut c = s.clone(); c.sort_unstable();
+                        let med = c[c.len() / 2];
+                        let thr = (((med as f64) * 1.7).round() as i32).clamp(300, 900);
+                        if thr != good_thr.load(std::sync::atomic::Ordering::SeqCst) {
+                            good_thr.store(thr, std::sync::atomic::Ordering::SeqCst);
+                            log(format!("آستانهٔ سرورِ خوب روی این نت: {thr}ms (میانهٔ {med}ms از {} نمونه)", c.len()));
+                        }
+                    }
+                }
+            }
             // پینگِ خوب کافی نیست: اگر دانلودِ واقعی هیچ بایتی نداد، سرور «زندهٔ بی‌مصرف»
             // است (شلوغ/سقفِ اتصال/فیلترِ باندپهن) → مرده حساب می‌شود. اگر داده داد ولی
             // کند بود، سرعتش هم می‌رود تا رابط تهٔ لیست ببردش.
             //
             // ping_only = تازه‌سازیِ پس‌زمینه هنگامِ اتصال: دانلود نمی‌زنیم تا
             // پهنای‌باندِ تونلِ فعال خورده نشود؛ پینگ معتبر است و سرعت نامعلوم (۰).
+            let mut measured = false;
             let (ping, kbps) = if ping < 0 {
                 (-1, 0)
-            } else if ping_only {
-                (ping, 0)
+            } else if ping_only || budget_left() < 256 * 1024 {
+                (ping, 0)     // بودجه تمام شد → فقط پینگ (سرور «مرده» ثبت نمی‌شود)
             } else {
+                measured = true;
                 (ping, speed_via_proxy(job.port).unwrap_or(0))
             };
-            let ping = if !ping_only && kbps == 0 { -1 } else { ping };
-            res.lock().unwrap()[job.gi] = (ping, kbps);
+            let ping = if measured && kbps == 0 { -1 } else { ping };
+            res.lock().unwrap()[job.gi] = (ping, kbps, jitter);
             on(job.gi, ping, kbps);
+            // اگر کانفیگِ خوبی (پینگ < ۴۰۰) پیدا شد، شمارنده را بالا ببر؛
+            // وقتی به ۱۰ رسید، بقیهٔ تست متوقف می‌شود («تا ۱۰ کانفیگِ خوب»).
+            let thr = good_thr.load(std::sync::atomic::Ordering::SeqCst);
+            // «خوب» یعنی پینگِ کم AND دادهٔ واقعی؛ روی همراه‌اول پینگِ ۲۰۴ جواب می‌دهد
+            // ولی دانلود تقریباً صفر است — نباید تست را زودتر از موعد متوقف کند.
+            let usable = ping_only || kbps >= SPEED_MIN_KBPS;
+            if ping >= 0 && ping < thr && usable {
+                let prev = good_count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if prev + 1 >= GOOD_COUNT_TARGET {
+                    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+                    log(format!("✅ {} کانفیگ با پینگ زیر {} پیدا شد — تست متوقف شد", prev + 1, thr));
+                }
+            }
         }));
     }
     for w in workers { let _ = w.join(); }
+    // کانفیگ‌هایی که به‌خاطرِ رسیدن به ۱۰ کانفیگِ خوب تست نشدند → -1 (تا UI منتظر نماند)
+    {
+        let remaining: Vec<usize> = jobs.lock().unwrap().iter().map(|j| j.gi).collect();
+        {
+            // -2 = «تست نشد» (به‌خاطرِ سقفِ ۱۰ سرورِ خوب) — نه «خراب»
+            let mut r = res.lock().unwrap();
+            for &gi in &remaining { r[gi] = (-2, 0, 0); }
+        }
+        for gi in remaining { on(gi, -2, 0); }
+    }
     drop(procs);   // هسته‌های مشترک + کانفیگ‌های موقت پاک شوند
 
     if cur_gen() != my_gen { log("تست کنسل شد"); }
@@ -1761,12 +2171,19 @@ fn test_batch_inner<F: Fn(usize, i32, i32) + Send + Sync + 'static>(links: &[Str
         let alive = out.iter().filter(|p| p.0 >= 0).count();
         if raw_alive > 0 && alive == 0 {
             log("تستِ دانلود روی این نت جواب نداد — فقط پینگ معتبر شد");
-            for i in 0..n { if raw[i] >= 0 { out[i] = (raw[i], 0); on(i, raw[i], 0); } }
+            for i in 0..n { if raw[i] >= 0 { out[i] = (raw[i], 0, 0); on(i, raw[i], 0); } }
         }
     }
     let working = out.iter().filter(|p| p.0 >= 0).count();
     let fast = out.iter().filter(|p| p.0 >= 0 && p.1 >= SPEED_MIN_KBPS).count();
     log(format!("تست تمام شد — {} سرورِ واقعاً کارآمد ({} با سرعتِ قابلِ‌قبول)", working, fast));
+    log(format!("مصرفِ این تست: {:.1}MB از سقفِ {}MB{}",
+        test_bytes() as f64 / 1_048_576.0, TEST_BUDGET_MB,
+        if budget_left() < 256 * 1024 { " — بودجه تمام شد، بقیه فقط پینگ شدند" } else { "" }));
+    if working == 0 {
+        let why = core_err_tail(3);
+        if !why.is_empty() { log(format!("علت از لاگِ هسته: {why}")); }
+    }
     // ذخیرهٔ نتایج برای «وصل‌شدن از سینی» (best_cached_link)
     // نتایجِ قبلی را نگه دار: حالا تست دسته‌ای است و هر بار بخشی از لیست می‌آید؛
     // اگر فایل بازنویسی شود «بهترین سرور از سینی» فقط دستهٔ آخر را می‌بیند.
@@ -1777,7 +2194,8 @@ fn test_batch_inner<F: Fn(usize, i32, i32) + Send + Sync + 'static>(links: &[Str
     const KEEP_MS: i64 = 3 * 24 * 3600 * 1000;
     let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64).unwrap_or(0);
-    let mut merged: std::collections::BTreeMap<String, (i64, i64, i64)> = std::collections::BTreeMap::new();
+    // (پینگ، سرعت، جیتر، زمانِ تست)
+    let mut merged: std::collections::BTreeMap<String, (i64, i64, i64, i64)> = std::collections::BTreeMap::new();
     if let Ok(txt) = std::fs::read_to_string(&path) {
         if let Ok(old) = serde_json::from_str::<Value>(&txt) {
             if let Some(arr) = old["results"].as_array() {
@@ -1785,27 +2203,29 @@ fn test_batch_inner<F: Fn(usize, i32, i32) + Send + Sync + 'static>(links: &[Str
                     if let (Some(l), Some(p)) = (r["link"].as_str(), r["ping"].as_i64()) {
                         if p < 0 { continue; }
                         let k = r["kbps"].as_i64().unwrap_or(0);
+                        let j = r["jitter"].as_i64().unwrap_or(0);
                         // رکوردهای قدیمیِ بی‌زمان (نسخهٔ قبل) یک‌بار «الان» ثبت می‌شوند
                         let t = r["t"].as_i64().unwrap_or(now_ms);
-                        if now_ms - t <= KEEP_MS { merged.insert(l.to_string(), (p, k, t)); }
+                        if now_ms - t <= KEEP_MS { merged.insert(l.to_string(), (p, k, j, t)); }
                     }
                 }
             }
         }
     }
-    for (l, (ping, kbps)) in links.iter().zip(out.iter()) {
+    for (l, (ping, kbps, jitter)) in links.iter().zip(out.iter()) {
         if *ping >= 0 {
             if ping_only {
-                // سرعت در این دور اندازه‌گیری نشد → سرعتِ قبلی را نگه دار
-                let prev = merged.get(l).map(|x| x.1).unwrap_or(0);
-                merged.insert(l.clone(), (*ping as i64, prev.max(*kbps as i64), now_ms));
+                // سرعت/جیتر در این دور اندازه‌گیری نشد → مقدارِ قبلی را نگه دار
+                let prev = merged.get(l).map(|x| (x.1, x.2)).unwrap_or((0, 0));
+                merged.insert(l.clone(), (*ping as i64, prev.0.max(*kbps as i64),
+                                         prev.1.max(*jitter as i64), now_ms));
             } else {
-                merged.insert(l.clone(), (*ping as i64, *kbps as i64, now_ms));
+                merged.insert(l.clone(), (*ping as i64, *kbps as i64, *jitter as i64, now_ms));
             }
         }
     }
     let results: Vec<Value> = merged.into_iter()
-        .map(|(l, (p, k, t))| json!({ "link": l, "ping": p, "kbps": k, "t": t })).collect();
+        .map(|(l, (p, k, j, t))| json!({ "link": l, "ping": p, "kbps": k, "jitter": j, "t": t })).collect();
     let _ = std::fs::write(&path,
         serde_json::to_vec(&json!({ "at": chrono_now(), "results": results })).unwrap_or_default());
     out
@@ -1837,14 +2257,15 @@ fn build_config(link: &str, port: u16, fragment: bool, bypass_iran: bool, metric
     } else {
         json!({ "enabled": false, "concurrency": -1 })
     };
-    // بهینه‌سازیِ سوکتِ خروجی — همان چیزی که v2rayN/سایر کلاینت‌ها تنظیم می‌کنند:
-    //   • tcpFastOpen: حذفِ یک RTT در اتصال‌های بعدی (تأخیرِ کمتر)
+    // بهینه‌سازیِ سوکتِ خروجی — همان چیزی که v2rayN تنظیم می‌کند:
     //   • tcpNoDelay: خاموش‌کردنِ Nagle (نوشتنِ کوچک بی‌دلیل معطل نمی‌شود → تأخیر کمتر)
     //   • tcpKeepAliveIdle: زنده‌نگه‌داشتنِ اتصال برای جلوگیری از سردشدنِ مسیر
-    //   • happyEyeballs: امتحانِ موازیِ IPv4/IPv6 و انتخابِ سریع‌ترین مسیر
+    // ⚠️ tcpFastOpen و happyEyeballs عمداً حذف شدند. v2rayN هر دو را خاموش دارد و
+    // روی همراه‌اول (DPI + میدل‌باکس) همین دو باعث می‌شدند اتصال‌ها «بی‌صدا گیر کنند»:
+    // SYNِ همراهِ داده دور ریخته می‌شد و تلاشِ موازیِ IPv6 روی نتِ بدونِ IPv6 وقت می‌گرفت.
+    // نتیجه‌اش همان چیزی بود که کاربر می‌دید: «وصل شدم ولی هیچ صفحه‌ای باز نمی‌شود».
     let sock = json!({
-        "tcpFastOpen": true, "tcpNoDelay": true, "tcpKeepAliveIdle": 30,
-        "happyEyeballs": { "tryDelayMs": 250, "maxConcurrentTry": 4 }
+        "tcpNoDelay": true, "tcpKeepAliveIdle": 60
     });
     ob["streamSettings"]["sockopt"] = sock;
     if fragment {
@@ -1886,17 +2307,24 @@ fn build_config(link: &str, port: u16, fragment: bool, bypass_iran: bool, metric
         json!({ "type": "field", "network": "udp", "port": "443", "outboundTag": "block" }),
     ];
     // ── per-app در حالتِ پراکسی ──
-    // بعد از شبکه‌ی محلی و قبل از geoip:ir/QUIC: قاعده‌ی «از تونل» باید قبل از
-    // بایپسِ ایران باشد، وگرنه سایت‌های ایرانی برای آن برنامه هم مستقیم می‌شوند.
-    let app_rules = app_rules_xray(apps);
-    if !app_rules.is_empty() { rules.splice(1..1, app_rules); }
+    // قاعده‌های «process» فقط در TUN/گیم واقعاً کار می‌کنند؛ آنجا sing-box خودش نامِ
+    // برنامه را می‌بیند. اینجا (پراکسیِ سیستم) xray برای هر اتصال خطای
+    // «Access is denied / not found» می‌دهد و هیچ قاعده‌ای مطابقت نمی‌کند — فقط
+    // هزینه‌ی جست‌وجوی پروسه روی هر اتصال اضافه می‌شود. پس اضافه نمی‌شوند.
+    let _ = apps;
+    // ── بایپسِ ایران ──
+    // ⚠️ دامنه را هرگز با DNSِ محلی resolve نکن تا geoip:ir روی آن جواب ندهد:
+    // ISPهای ایران برای سایت‌های بلاک‌شده (اینستاگرام/فیسبوک/توییتر/…) پاسخِ محلی یا
+    // مسموم برمی‌گردانند و با IPIfNonMatch آن IP «ایرانی» دیده می‌شد و سایتِ خارجی
+    // مستقیم می‌رفت و باز نمی‌شد — یعنی همان «وصل شدم ولی انگار VPN خاموش است».
+    // حالا فقط دامنه‌های .ir مستقیم می‌روند و geoip:ir (با AsIs) فقط مقصدهای IPِ خامِ
+    // ایرانی را مستقیم می‌کند. مسیرِ TUN این مشکل را ندارد (DNS از تونل resolve می‌شود).
     if bypass_iran {
-        // IPهای ایران مستقیم بروند (سریع‌تر + سرور لو نرود)
+        rules.push(json!({ "type": "field", "domain": ["domain:ir"], "outboundTag": "direct" }));
         rules.push(json!({ "type": "field", "ip": ["geoip:ir"], "outboundTag": "direct" }));
     }
-    // AsIs (مثلِ v2rayN) برای حالتِ عادی = مطمئن‌تر (سرور خودش دامنه را resolve می‌کند).
-    // فقط برای بایپسِ ایران به IPIfNonMatch نیاز داریم تا geoip:ir را روی IP تشخیص دهد.
-    let domain_strategy = if bypass_iran { "IPIfNonMatch" } else { "AsIs" };
+    // AsIs (مثلِ v2rayN): دامنه بدونِ resolve به سرور می‌رود و خودِ سرور آن را resolve می‌کند.
+    let domain_strategy = "AsIs";
     // ترافیکِ ورودیِ آمار نباید از تونل برود — به خودِ سرویسِ metrics می‌رسد
     if metrics_port > 0 {
         rules.insert(0, json!({ "type": "field", "inboundTag": ["metrics_in"], "outboundTag": "metrics_in" }));
@@ -1904,7 +2332,11 @@ fn build_config(link: &str, port: u16, fragment: bool, bypass_iran: bool, metric
     let mut inbounds = vec![json!({
         "tag": "in", "listen": "127.0.0.1", "port": port, "protocol": "mixed",
         "settings": { "auth": "noauth", "udp": true, "allowTransparent": false },
-        "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": false }
+        // routeOnly مثلِ v2rayN: دامنهٔ sniff‌شده فقط برای قاعده‌های مسیریابی استفاده
+        // می‌شود و مقصدِ اصلی (همان چیزی که برنامه خواسته) دست‌نخورده می‌ماند.
+        // quic از destOverride حذف شد: UDP/443 با قاعدهٔ پایین بلاک می‌شود، پس
+        // sniffِ QUIC هیچ تصمیمی عوض نمی‌کند و فقط هر اتصال را کمی کندتر می‌کرد.
+        "sniffing": { "enabled": true, "destOverride": ["http", "tls"], "routeOnly": true }
     })];
     if metrics_port > 0 {
         inbounds.push(json!({ "tag": "metrics_in", "listen": "127.0.0.1", "port": metrics_port,
@@ -1914,8 +2346,10 @@ fn build_config(link: &str, port: u16, fragment: bool, bypass_iran: bool, metric
         // لاگِ دسترسی: برای «فعالیتِ اینترنت» (چه سایتی باز می‌شود). فقط محلی و
         // موقتی است و موقعِ قطع پاک می‌شود.
         "log": { "loglevel": "warning", "access": access_log_path().to_string_lossy() },
+        // DoH روی 1.1.1.1 اول است چون DNSِ محلیِ همراه‌اول مسموم است و دامنهٔ سرورها
+        // (workers.dev و…) را به IPِ جعلی می‌برد؛ اگر DoH جواب نداد resolverِ سیستم پشتیبان است.
         // queryStrategy: فقط A بپرس (نه AAAA) — هر lookup یک رفت‌وبرگشت کمتر می‌شود
-        "dns": { "servers": ["https://1.1.1.1/dns-query", "1.1.1.1", "8.8.8.8"],
+        "dns": { "servers": ["https://1.1.1.1/dns-query", "localhost"],
                  "queryStrategy": "UseIPv4" },
         "inbounds": inbounds,
         "outbounds": outs,
@@ -2009,6 +2443,11 @@ pub fn singbox_outbound(link: &str) -> Option<Value> {
         let mut p = HashMap::new();
         for (a, b) in [("path", gs("path")), ("host", gs("host")), ("sni", gs("sni")),
             ("serviceName", gs("path")), ("alpn", gs("alpn")), ("fp", gs("fp"))] { p.insert(a.to_string(), b); }
+        // allowInsecure در vmess داخلِ JSON است نه query → sb_tls باید ببیندش
+        let insec = j.get("allowInsecure").map(|v| v.as_bool().unwrap_or(false)
+            || v.as_str().map(|s| s == "1" || s.eq_ignore_ascii_case("true")).unwrap_or(false))
+            .unwrap_or(false);
+        if insec { p.insert("insecure".to_string(), "1".to_string()); }
         let aid: u64 = j.get("aid").and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))).unwrap_or(0);
         let scy = gs("scy"); let scy = if scy.is_empty() { "auto".into() } else { scy };
         let mut o = json!({ "type": "vmess", "tag": "proxy", "server": add, "server_port": port,
@@ -2113,6 +2552,46 @@ fn is_singbox_only(link: &str) -> bool {
         || l.starts_with("wg://") || l.starts_with("anytls://")
 }
 
+// ── کانفیگ‌های insecure (allowInsecure / گواهیِ self-signed / SNIِ ناهمخوان) ──
+// xray v26 از ۲۰۲۶-۰۶-۰۱ این فیلد را کامل رد می‌کند و معادلِ واقعی‌اش
+// (pinnedPeerCertSha256) به هشِ گواهی نیاز دارد که در لینک نیست. اگر فقط فیلد را
+// دور بیندازیم، اعتبارسنجیِ گواهی روشن می‌ماند و همان کانفیگ‌هایی که نسخهٔ ۱.۰.۰
+// (xray قدیمی) وصل می‌شد، در تست و اتصال «مرده» دیده می‌شوند. sing-box هنوز
+// tls.insecure را دارد؛ پس این کانفیگ‌ها با sing-box می‌روند.
+fn link_wants_insecure(link: &str) -> bool {
+    let t = link.trim();
+    let l = t.to_lowercase();
+    if l.starts_with("vmess://") {
+        if let Ok(j) = serde_json::from_str::<Value>(&b64_str(&t[8..])) {
+            let v = &j["allowInsecure"];
+            return v.as_bool().unwrap_or(false)
+                || v.as_str().map(|s| s == "1" || s.eq_ignore_ascii_case("true")).unwrap_or(false);
+        }
+        return false;
+    }
+    l.contains("allowinsecure=1") || l.contains("allowinsecure=true")
+        || l.contains("insecure=1") || l.contains("insecure=true")
+        || l.contains("allow_insecure=1")
+}
+
+// آیا این کانفیگ با sing-box بالا بیاید؟ (هستهٔ xray نمی‌تواند یا نباید بشود)
+fn needs_singbox(link: &str) -> bool {
+    if is_wireguard(link) || is_singbox_only(link) { return true; }
+    // XHTTP را sing-box ندارد → همان مسیرِ xray می‌ماند
+    link_wants_insecure(link) && singbox_outbound(link).is_some()
+}
+
+// آیا Fragment (ضدِ DPI با finalmask) برای این کانفیگ معنا دارد؟
+// روی hy2/tuic/wg (sing-box) اصلاً معادل ندارد و روی ترنسپورت‌های UDP-محور
+// (mKCP/QUIC) یا خطا می‌دهد یا اتصال را می‌شکند؛ قبلاً همین باعث می‌شد بعضی
+// کانفیگ‌ها با روشن‌کردنِ دکمهٔ DPI قطع شوند.
+fn frag_ok_for(link: &str) -> bool {
+    if is_wireguard(link) || is_singbox_only(link) { return false; }
+    let l = link.to_lowercase();
+    !(l.contains("type=kcp") || l.contains("type=mkcp") || l.contains("type=quic")
+      || l.contains("network=kcp") || l.contains("network=quic"))
+}
+
 // کانفیگِ پراکسیِ محلیِ sing-box (mixed inbound، بدونِ TUN، بدونِ ادمین) — برای وصل/تستِ hy2/tuic
 fn build_singbox_proxy_config(link: &str, port: u16, mport: u16, apps: &[String]) -> Option<Value> {
     let ob = singbox_outbound(link)?;
@@ -2202,10 +2681,14 @@ fn app_rule_entries(specs: &[String]) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
             }
             json!({ "process_name": names })
         };
+        // ── outbound/action را بر اساسِ mode اضافه کن تا قاعده واقعاً اعمال شود ──
+        // قبلاً این فیلد نبود و قاعده‌ها (direct/block) به final (proxy) می‌افتادند،
+        // در نتیجه «بلاک/مستقیم» کار نمی‌کرد و همه‌چیز از تونل می‌رفت — حتی
+        // دیسکورد هم تحتِ تأثیرِ قاعدهٔ دیگری قرار می‌گرفت.
         match mode {
-            "p" => px.push(rule),
-            "d" => dr.push(rule),
-            "b" => bl.push(rule),
+            "p" => { let mut r = rule; r["outbound"] = json!("proxy"); px.push(r); }
+            "d" => { let mut r = rule; r["outbound"] = json!("direct"); dr.push(r); }
+            "b" => { let mut r = rule; r["action"] = json!("reject"); bl.push(r); }
             _ => {}
         }
     }
@@ -2255,16 +2738,6 @@ fn app_rule_names(specs: &[String]) -> (Vec<String>, Vec<String>, Vec<String>) {
     (px, dr, bl)
 }
 
-// قاعده‌های per-app برای xray (حالتِ پراکسیِ سیستم)
-fn app_rules_xray(specs: &[String]) -> Vec<Value> {
-    let (px, dr, bl) = app_rule_names(specs);
-    let mut out = vec![];
-    if !bl.is_empty() { out.push(json!({ "type": "field", "process": bl, "outboundTag": "block" })); }
-    if !px.is_empty() { out.push(json!({ "type": "field", "process": px, "outboundTag": "proxy" })); }
-    if !dr.is_empty() { out.push(json!({ "type": "field", "process": dr, "outboundTag": "direct" })); }
-    out
-}
-
 // قاعده‌های per-app برای sing-box (پراکسیِ hy2/tuic/wg) — با find_process فعال
 fn app_rules_singbox(specs: &[String], tunnel_tag: &str) -> Vec<Value> {
     let (px, dr, bl) = app_rule_names(specs);
@@ -2274,6 +2747,19 @@ fn app_rules_singbox(specs: &[String], tunnel_tag: &str) -> Vec<Value> {
     if !dr.is_empty() { out.push(json!({ "process_name": dr, "outbound": "direct" })); }
     out
 }
+
+// دامنه‌های پرکاربردِ ایرانی که پسوندِ .ir ندارند — برای مسیرِ direct در TUN.
+// تطبیق با نامِ دامنه انجام می‌شود (بدونِ resolve) تا هر اتصال DNSِ اضافه نخورد.
+const IR_DOMAINS: &[&str] = &[
+    "digikala.com", "aparat.com", "varzesh3.com", "torob.com", "eitaa.com",
+    "bale.ai", "soroush.app", "virgool.io", "dalfak.com", "jabama.com",
+    "khanoumi.com", "digiato.com", "ninisite.com", "beytoote.com", "yektanet.com",
+    "mehrnews.com", "tejaratnews.com", "pelak.io", "snapp.ir", "tapsi.ir",
+    "divar.ir", "shad.ir", "balad.ir", "cafebazaar.ir", "myket.ir",
+    "mci.ir", "irancell.ir", "rightel.ir", "shatel.ir", "isna.ir",
+    "irna.ir", "tabnak.ir", "hamshahrionline.ir", "zoomit.ir", "ostadkar.ir",
+    "khabaronline.ir", "filmnet.ir", "namava.ir",
+];
 
 // chain_port > 0 یعنی Fragment روشن است و ترافیک از یک xrayِ محلی رد می‌شود
 // (sing-box خودش finalmask ندارد). آن xray پروتکلِ واقعی را به سرور می‌برد.
@@ -2307,6 +2793,9 @@ fn build_tun_config_apps(link: &str, game: bool, bypass_iran: bool, apps: &[Stri
     // ── پرفراپ: قواعدِ per-app قبل از بقیه (اولویت دارند) ──
     // هر قاعده یک rule کامل است (process_name یا process_path_regex برای UWP).
     let (mut px, mut dr, mut bl) = app_rule_entries(apps);
+    // find_process روی ویندوز برای هر اتصالِ تازه یک lookup روی جدولِ پروسه‌های سیستم
+    // می‌زند؛ فقط وقتی قاعدهٔ پروسه‌ای/زنجیرهٔ Fragment داریم روشنش می‌کنیم.
+    let need_proc = chain_port > 0 || !px.is_empty() || !dr.is_empty() || !bl.is_empty();
     if !bl.is_empty() { rules.append(&mut bl); }
     if !px.is_empty() { rules.append(&mut px); }
     if !dr.is_empty() {
@@ -2332,19 +2821,36 @@ fn build_tun_config_apps(link: &str, game: bool, bypass_iran: bool, apps: &[Stri
             rules.push(json!({ "process_path_regex": paths, "protocol": "dns", "action": "hijack-dns" }));
         }
     }
-    // بایپسِ ایران: سایت‌های ایرانی مستقیم بروند (سریع‌تر + نیم‌بها + سرور لو نرود)
+    // ── دیسکورد ──
+    // قاعدهٔ صریح نمی‌گذاریم: final همین‌جا "proxy" است، پس چت/ویس (UDP)/اسکرین‌شیر/گیف
+    // و مدیا همه از تونل می‌روند. قاعدهٔ process_name فقط find_process را روی همهٔ
+    // اتصال‌ها روشن می‌کرد و سرعتِ مرور را کم می‌کرد (علی: «همه‌چیز کندتر شد»).
+    // بایپسِ ایران: سایت‌های ایرانی مستقیم بروند (سریع‌تر + نیم‌بها + سرور لو نرود).
+    // قبلاً قاعدهٔ `rule_set: geoip-ir` هم بود: برای *هر* اتصالِ تازه sing-box باید
+    // دامنه را resolve کند تا IP را با ستِ ایران بسنجد → یک DNSِ اضافه برای هر سایت و
+    // کندیِ محسوس در TUN. حالا فقط با نامِ دامنه تطبیق می‌دهیم (بدونِ resolve) و
+    // دامنه‌های پرکاربردِ ایرانی که .ir نیستند (دیجی‌کالا، آپارات، …) صریح آمده‌اند.
+    let ir_sufs: Vec<String> = IR_DOMAINS.iter().map(|d| format!(".{d}")).collect();
     if bypass_iran {
-        rules.push(json!({ "rule_set": "geoip-ir", "outbound": "direct" }));
+        rules.push(json!({ "domain_suffix": [".ir"], "outbound": "direct" }));
+        rules.push(json!({ "domain": IR_DOMAINS, "outbound": "direct" }));
+        rules.push(json!({ "domain_suffix": ir_sufs, "outbound": "direct" }));
     }
-    // ⚠️ اینجا QUIC را بلاک نمی‌کنیم.
+    // ── QUIC (HTTP/3) را در TUN *بلاک نمی‌کنیم* ──
+    // یک دور این کار را کردیم (به امیدِ سریع‌شدن) و نتیجه برعکس شد: یوتیوب/اینستاگرام و
+    // بقیه که روی UDP/443 از تونل خوب کار می‌کردند مجبور می‌شدند به TCP برگردند؛
+    // TCP از داخلِ تونل کندتر است و مرورگر هم اول چند تلاشِ QUIC می‌کند و معطل می‌ماند.
+    // حالا UDP/443 مثلِ بقیهٔ ترافیک از تونل می‌رود (final=proxy + استکِ mixed).
     // در حالتِ پراکسی بلاکِ UDP/443 درست است (مرورگر خودش به TCP برمی‌گردد)، ولی در
     // TUN کلِ سیستم رد می‌شود و برنامه‌هایی مثلِ دیسکورد فالبک ندارند → قطع می‌شوند.
-    // (علی گزارش داد: با TUN دیسکورد باز نمی‌شود — دلیلش همین بود.)
-    // منبعِ IPهای ایران (فقط وقتی بایپس روشن است) — از مخزنِ رسمیِ sing-box، کش‌شده
-    let rule_sets = if bypass_iran {
-        json!([{ "type": "remote", "tag": "geoip-ir", "format": "binary",
-                 "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-ir.srs",
-                 "download_detour": "proxy" }])
+    // DNSِ دامنه‌های ایرانی هم محلی است: بدونِ رفت‌وبرگشتِ تونل و با IPِ درستِ داخلِ کشور
+    // (اگر از DoHِ تونل گرفته شود، IPِ خارجی می‌آید و اتصالِ direct کند/مسدود می‌شود).
+    let dns_rules = if bypass_iran {
+        json!([
+            { "domain_suffix": [".ir"], "server": "local-dns" },
+            { "domain": IR_DOMAINS, "server": "local-dns" },
+            { "domain_suffix": ir_sufs, "server": "local-dns" }
+        ])
     } else { json!([]) };
     Some(json!({
         "log": { "level": "info", "timestamp": true, "output": access_log_path().to_string_lossy() },
@@ -2353,8 +2859,11 @@ fn build_tun_config_apps(link: &str, game: bool, bypass_iran: bool, apps: &[Stri
                 { "tag": "proxy-dns", "type": "https", "server": "1.1.1.1", "detour": "proxy" },
                 { "tag": "local-dns", "type": "local" }
             ],
-            // فقط v4: رکوردهای AAAA باعث می‌شد برنامه‌ها به IPv6ِ خارجِ تونل برسند
-            "final": "proxy-dns", "strategy": "ipv4_only"
+            // IPv6 پشتیبانی: AAAA هم resolve می‌شود و از تونل (fdfe:…/126) رد می‌شود.
+            // strict_route روی tun کلِ ترافیکِ v6 را روی تونل نگه می‌دارد → leak نمی‌شود.
+            // .ir با DNSِ محلی (بدونِ رفت‌وبرگشتِ تونل = سایت‌های ایرانی سریع‌تر)؛
+            // بقیه از DNSِ داخلِ تونل تا ISP جوابِ مسموم برای سایت‌های فیلترشده ندهد.
+            "rules": dns_rules, "final": "proxy-dns", "strategy": "prefer_ipv4"
         },
         "inbounds": [{
             "type": "tun", "tag": "tun-in",
@@ -2362,17 +2871,19 @@ fn build_tun_config_apps(link: &str, game: bool, bypass_iran: bool, apps: &[Stri
             // می‌رود → گوگل دو IP مختلف می‌بیند («unusual traffic … 5.x ≠ 51.x»)
             // و کپچا/بلاک می‌اندازد. با v6 روی تونل، همه‌چیز از یک خروجی می‌رود.
             "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
-            "mtu": mtu, "auto_route": true, "strict_route": true, "stack": stack,
-            // strict_route=true جلوی نشتی را می‌گیرد (قبلاً false بود = اجازهٔ نشتی)
+            "mtu": mtu, "auto_route": true, "strict_route": false, "stack": stack,
+            // ⚠️ strict_route روی ویندوز فیلترهای WFP (مسدودکردنِ DNSِ پورت ۵۳ و همهٔ ترافیکِ
+            // غیرِ تونل) نصب می‌کند. وقتی sing-box با TerminateProcess بسته شود گاهی آن فیلترها
+            // گیر می‌کنند و بعد از خاموش‌کردنِ TUN اینترنتِ کلِ سیستم قطع می‌شود (گزارشِ کاربر).
+            // مسیرِ پیش‌فرضِ tun با metric=0 همچنان همه‌چیز را از تونل می‌برد و DNS هم hijack می‌شود.
         }],
         "outbounds": [ ob, { "type": "direct", "tag": "direct" } ],
         "route": {
             "auto_detect_interface": true, "final": "proxy",
-            // برای قاعده‌ی process_nameِ بالا (fragment chain) و پرفراپ
-            "find_process": true,
+            // فقط وقتی قاعدهٔ پروسه‌ای داریم (fragment chain / per-app)
+            "find_process": need_proc,
             "default_domain_resolver": { "server": "local-dns" },
-            "rules": rules,
-            "rule_set": rule_sets
+            "rules": rules
         }
     }))
 }
@@ -2495,6 +3006,25 @@ fn drop_child(c: &mut Option<std::process::Child>) {
     if let Some(mut x) = c.take() { let _ = x.kill(); }
 }
 
+// رَپِرِ TUNِ ساده (ادمین): sing-box را بالا می‌آورد و موقعِ قطع، اول خودش sing-box را
+// می‌بندد، بعد صبر می‌کند آداپتورِ Wintun از ویندوز پاک شود و کشِ DNS را خالی
+// می‌کند. چرا: بستنِ اجباریِ sing-box (TerminateProcess) آداپتور/مسیرهای قدیمی را
+// چند ثانیه نگه می‌داشت و اینترنتِ سیستم به هم می‌خورد یا اتصالِ بعدی «TUN بالا نیامد»
+// می‌داد.
+const TUN_WRAPPER_PS: &str = r#"param([string]$SingBox,[string]$Cfg,[string]$StopFlag)
+$ErrorActionPreference='SilentlyContinue'
+$p=Start-Process -FilePath $SingBox -ArgumentList @('run','-c',$Cfg) -WindowStyle Hidden -PassThru
+while(-not (Test-Path $StopFlag) -and -not $p.HasExited){ Start-Sleep -Milliseconds 300 }
+if(-not $p.HasExited){ try{$p.Kill()}catch{} }
+for($i=0;$i -lt 24;$i++){
+  Start-Sleep -Milliseconds 250
+  $ad=Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'tun*' -or $_.InterfaceDescription -like '*Wintun*' }
+  if(-not $ad){ break }
+}
+Clear-DnsClientCache
+Remove-Item $StopFlag -Force -ErrorAction SilentlyContinue
+"#;
+
 // بالا آوردنِ لایه‌ی زنجیره‌ی Fragment در TUN: یک xrayِ سبک و بدونِ ادمین که فقط
 // ClientHelloِ اتصال به سرور را تکه‌تکه می‌کند؛ sing-box با socks به آن وصل می‌شود.
 // خروجی: (پروسه، فایلِ کانفیگ، پورت). هر خطایی → None (یعنی اتصال بدونِ Fragment).
@@ -2507,10 +3037,11 @@ fn start_frag_chain(link: &str, mux_on: bool) -> Option<(std::process::Child, Pa
     }
     let f = std::env::temp_dir().join(format!("shabgard_chain_{}.json", std::process::id()));
     std::fs::write(&f, serde_json::to_vec(&xcfg).ok()?).ok()?;
-    let c = Command::new(bin("xray.exe")).arg("run").arg("-c").arg(&f)
+    let mut c = Command::new(bin("xray.exe")).arg("run").arg("-c").arg(&f)
         .env("XRAY_LOCATION_ASSET", asset_dir())
-        .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+        .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped())
         .spawn().ok()?;
+    attach_core_log(&mut c);
     adopt(c.id());
     if !port_up(port, 6000) {
         let mut c = c; let _ = c.kill();
@@ -2538,7 +3069,7 @@ pub fn connect_tun(link: &str, game: bool, bypass_iran: bool, boost: bool, game_
     // و پروتکل را xray بفهمد، یک xrayِ سبک و بدونِ ادمین فقط برای تکه‌تکه‌کردنِ
     // ClientHello جلوی sing-box می‌گذاریم. برای hy2/tuic/wg/anytls معادل ندارد
     // (خودِ این پروتکل‌ها لایه‌ی ضدفیلتر دارند: obfs، پدینگ، دست‌دهی QUIC).
-    let chain = fragment && !is_wireguard(link) && !is_singbox_only(link);
+    let chain = fragment && frag_ok_for(link);
     let mut xport: u16 = 0;
     let mut xchild: Option<std::process::Child> = None;
     let mut xcfg_tmp: Option<PathBuf> = None;
@@ -2613,15 +3144,24 @@ pub fn connect_tun(link: &str, game: bool, bypass_iran: bool, boost: bool, game_
         };
         (h, Some(flag))
     } else {
-        let params = format!("run -c \"{}\"", tmp.to_string_lossy());
-        let Some(h) = spawn_elevated(&bin("sing-box.exe"), &params) else {
+        // TUNِ ساده هم از داخلِ رَپِر بالا می‌آید تا وقتِ قطع، تمیز بسته شود (پایین را ببین)
+        let ps = std::env::temp_dir().join(format!("shabgard_tun_{pid}.ps1"));
+        let flag = std::env::temp_dir().join(format!("shabgard_tunstop_{pid}.flag"));
+        let _ = std::fs::remove_file(&flag);
+        std::fs::write(&ps, TUN_WRAPPER_PS).map_err(|e| e.to_string())?;
+        let sb = bin("sing-box.exe");
+        let params = format!(
+            "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{}\" -SingBox \"{}\" -Cfg \"{}\" -StopFlag \"{}\"",
+            ps.to_string_lossy(), sb.to_string_lossy(), tmp.to_string_lossy(), flag.to_string_lossy()
+        );
+        let Some(h) = spawn_elevated(std::path::Path::new("powershell.exe"), &params) else {
             let _ = std::fs::remove_file(&tmp);          // کانفیگِ موقت جا نماند
             drop_child(&mut xchild);
             if let Some(p) = xcfg_tmp.take() { let _ = std::fs::remove_file(p); }
             log("TUN لغو شد (دسترسیِ ادمین رد شد)");
             return Err("برای TUN باید «Yes» را در پنجره‌ی ادمین (UAC) بزنی".to_string());
         };
-        (h, None)
+        (h, Some(flag))
     };
     // اگر پروسه در چند ثانیه بمیرد یعنی درایورِ WinTun نیست یا سرور مرده است
     std::thread::sleep(Duration::from_millis(2800));
@@ -2668,12 +3208,14 @@ pub fn connect_tun(link: &str, game: bool, bypass_iran: bool, boost: bool, game_
 }
 
 // توقفِ تونل/گیم: در حالتِ گیم‌بوست اول StopFlag را می‌سازیم تا رَپر تنظیماتِ سیستم را
-// تمیز برگرداند و خودش ببندد؛ بعد هندل را می‌بندیم. در حالتِ TUNِ ساده مستقیم می‌بندیم.
+// تمیز برگرداند و خودش ببندد؛ بعد هندل را می‌بندیم. TUNِ ساده هم رَپِر دارد (تمیز می‌بندد).
 fn stop_tun(h: isize, stop_flag: &Option<PathBuf>) {
     if let Some(flag) = stop_flag {
         let _ = std::fs::write(flag, b"stop");
         // تا ۶ ثانیه فرصت بده رَپر revert کند و خودش خارج شود
-        for _ in 0..24 { if !handle_alive(h) { break; } std::thread::sleep(Duration::from_millis(250)); }
+        for _ in 0..32 { if !handle_alive(h) { break; } std::thread::sleep(Duration::from_millis(250)); }
+    } else {
+        std::thread::sleep(Duration::from_millis(300));
     }
     kill_handle(h);
 }
@@ -2823,27 +3365,55 @@ fn prev() -> &'static Mutex<Option<(String, String, String)>> {
 // شود، حافظه از بین می‌رود و پراکسیِ سیستم روی پورتِ مرده گیر می‌کند → کاربر کلاً
 // بی‌اینترنت می‌شود. با این فایل، اجرای بعدی خودش وضعیت را برمی‌گرداند.
 fn prev_file() -> PathBuf { app_data_dir().join("prev-proxy.json") }
+// پراکسیِ اصلیِ کاربر (v2rayN و…) — پشتیبانِ پایدار (هرگز خودکار پاک نمی‌شود)
+// تا اگر mid-session state از بین رفت یا اپ کرش کرد، همچنان بتوانیم برگردانیم.
+fn user_proxy_file() -> PathBuf { app_data_dir().join("user-proxy.json") }
 
 fn set_proxy(hp: &str) {
     let en = reg_query("ProxyEnable");
     let sv = reg_query("ProxyServer");
     let ov = reg_query("ProxyOverride");
-    let _ = std::fs::write(&prev_file(),
-        serde_json::to_vec(&json!({ "enable": en, "server": sv, "override": ov })).unwrap_or_default());
-    *prev().lock().unwrap() = Some((en, sv, ov));
+    // فقط اگر پراکسیِ فعلی یک پراکسیِ واقعیِ کاربر است (نه یک پورتِ محلیِ مردهٔ
+    // بازماندهٔ خودِ Shabgard) آن را به‌عنوانِ «قبلی» ذخیره کن. وگرنه فایلِ قبلی
+    // (که پراکسیِ واقعیِ کاربر را دارد) دست‌نخورده می‌ماند.
+    let current_is_leftover = sv.starts_with("127.0.0.1:")
+        && sv.rsplit(':').next().and_then(|p| p.parse::<u16>().ok())
+            .map(|p| TcpStream::connect_timeout(&format!("127.0.0.1:{p}").parse().unwrap(),
+                                                Duration::from_millis(400)).is_err())
+            .unwrap_or(false);
+    if !current_is_leftover {
+        let payload = serde_json::to_vec(&json!({ "enable": en, "server": sv, "override": ov })).unwrap_or_default();
+        let _ = std::fs::write(&prev_file(), &payload);
+        *prev().lock().unwrap() = Some((en.clone(), sv.clone(), ov.clone()));
+        // پشتیبانِ پایدار: فقط اگر پراکسیِ واقعیِ غیرخالی است ذخیره کن (نه حالتِ خاموش)
+        let is_real_proxy = !sv.is_empty() && (!sv.starts_with("127.0.0.1:") ||
+            sv.rsplit(':').next().and_then(|p| p.parse::<u16>().ok())
+                .map(|p| TcpStream::connect_timeout(&format!("127.0.0.1:{p}").parse().unwrap(), Duration::from_millis(400)).is_ok())
+                .unwrap_or(false));
+        if is_real_proxy {
+            let _ = std::fs::write(&user_proxy_file(), &payload);
+        }
+    }
     reg(&["add", IKEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "1", "/f"]);
     reg(&["add", IKEY, "/v", "ProxyServer", "/d", hp, "/f"]);
     reg(&["add", IKEY, "/v", "ProxyOverride", "/d", "localhost;127.*;<local>", "/f"]);
     refresh_inet();
+    log(format!("پراکسیِ سیستم ست شد: {}", hp));
 }
 fn unset_proxy() {
     // حالتِ قبلی از حافظه، وگرنه از فایل (اپ ری‌استارت شده یا connect بعد از disconnect)
     let restored = prev().lock().unwrap().take().or_else(|| {
-        std::fs::read_to_string(prev_file()).ok()
-            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-            .map(|j| (j["enable"].as_str().unwrap_or("").to_string(),
-                      j["server"].as_str().unwrap_or("").to_string(),
-                      j["override"].as_str().unwrap_or("").to_string()))
+        for f in [prev_file(), user_proxy_file()] {
+            if let Ok(txt) = std::fs::read_to_string(&f) {
+                if let Ok(j) = serde_json::from_str::<Value>(&txt) {
+                    let en = j["enable"].as_str().unwrap_or("").to_string();
+                    let sv = j["server"].as_str().unwrap_or("").to_string();
+                    let ov = j["override"].as_str().unwrap_or("").to_string();
+                    if !sv.is_empty() { return Some((en, sv, ov)); }
+                }
+            }
+        }
+        None
     });
     match restored {
         Some((en, sv, ov)) if !sv.is_empty() && en.contains("0x1") => {
@@ -2868,25 +3438,28 @@ fn unset_proxy() {
             }
         }
     }
-    let _ = std::fs::remove_file(prev_file());   // تمیز بستیم، دیگر بازیابی لازم نیست
+    // فایل‌های بازیابی را نگه می‌داریم (پشتیبانِ پایدار) تا اگر state از بین رفت
+    // یا اپ کرش کرد همچنان بتوانیم پراکسیِ کاربر را برگردانیم.
     refresh_inet();
 }
 
 // اگر اجرای قبلی کرش کرد و پراکسی را روی پورتِ مرده رها کرد، همین‌جا برش گردان.
 // (نشانه: فایلِ prev-proxy.json مانده و پراکسیِ فعلی به یک پورتِ محلیِ بسته اشاره دارد.)
 fn restore_proxy_if_stale() {
-    let f = prev_file();
-    let Ok(txt) = std::fs::read_to_string(&f) else { return };
-    let Ok(j) = serde_json::from_str::<Value>(&txt) else { let _ = std::fs::remove_file(&f); return };
+    // پشتیبانِ پایدار را هم در نظر بگیر (حتی اگر prev-proxy.json نباشد)
+    let saved = [prev_file(), user_proxy_file()].iter()
+        .find_map(|f| std::fs::read_to_string(f).ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok()));
     let cur = reg_query("ProxyServer");
     let cur_on = reg_query("ProxyEnable").contains("0x1");
-    // فقط اگر پراکسیِ فعلی محلی و *مرده* است دست بزن — پراکسیِ زنده‌ی کاربر (v2rayN) را خراب نکن
     let dead_local = cur_on && cur.starts_with("127.0.0.1:")
         && cur.rsplit(':').next().and_then(|p| p.parse::<u16>().ok())
             .map(|p| TcpStream::connect_timeout(&format!("127.0.0.1:{p}").parse().unwrap(),
                                                 Duration::from_millis(400)).is_err())
             .unwrap_or(false);
-    if dead_local {
+    if !dead_local { return; }
+    // پراکسیِ فعلی محلی و مرده است → برگردان یا خاموش کن
+    if let Some(j) = saved {
         let en = j["enable"].as_str().unwrap_or("");
         let sv = j["server"].as_str().unwrap_or("");
         let ov = j["override"].as_str().unwrap_or("");
@@ -2895,28 +3468,47 @@ fn restore_proxy_if_stale() {
             if !ov.is_empty() { reg(&["add", IKEY, "/v", "ProxyOverride", "/d", ov, "/f"]); }
             reg(&["add", IKEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "1", "/f"]);
             log("پراکسیِ قبلی بعد از بسته‌شدنِ ناگهانی برگردانده شد");
-        } else {
-            reg(&["add", IKEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "0", "/f"]);
-            log("پراکسیِ مرده‌ی بازمانده از اجرای قبلی خاموش شد (اینترنت برگشت)");
+            refresh_inet();
+            return;
         }
-        refresh_inet();
     }
-    let _ = std::fs::remove_file(&f);
+    // هیچ پشتیبانی نیست → خاموش کن تا اینترنت برگردد
+    reg(&["add", IKEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "0", "/f"]);
+    log("پراکسیِ مرده‌ی بازمانده از اجرای قبلی خاموش شد (اینترنت برگشت)");
+    refresh_inet();
 }
 
 // ---------- اتصال / قطع ----------
 // carrier: برای wg:// روی نت‌هایی که UDP بسته است (تونل داخلِ تونل)
 pub fn connect_via(link: &str, fragment: bool, bypass_iran: bool, carrier: Option<String>, mux: bool, apps: Vec<String>) -> Result<(), String> {
+    // تنظیماتِ همین اتصال را نگه دار — failover با همین‌ها به سرورِ بعدی می‌رود
+    *last_opts().lock().unwrap() = (fragment, bypass_iran, mux, apps.clone());
+    // stderrِ هستهٔ این اتصال را از صفر بنویس تا علتِ خطای همین تست واضح باشد
+    let _ = std::fs::remove_file(app_data_dir().join("core.err.log"));
+    log(format!("── اتصالِ تازه · fragment={fragment} bypass={bypass_iran} mux={mux} ──"));
     disconnect();
     let my_gen = cur_gen();   // اگر کاربر کنسل بزند، این کهنه می‌شود و ما برمی‌گردیم
     // hy2/tuic (QUIC/UDP) را xray نمی‌فهمد → با sing-box به‌عنوانِ پراکسیِ محلی (بدونِ ادمین) بالا می‌آوریم
     let is_wg = is_wireguard(link);
-    let singbox_only = is_wg || is_singbox_only(link);
+    // insecure/گواهیِ نامعتبر → sing-box (xray v26 دیگر allowInsecure را نمی‌پذیرد)
+    let singbox_only = needs_singbox(link);
+    if !is_wg && !is_singbox_only(link) && singbox_only {
+        log("این کانفیگ allowInsecure دارد — xray v26 از ۲۰۲۶ ردش می‌کند؛ با sing-box وصل می‌شوم");
+    }
     // در لاگ بنویس چه بهینه‌سازی‌هایی فعال است (برای اینکه کاربر مطمئن شود واقعاً اعمال شده)
     // mux فقط اگر کاربر خواسته باشد؛ و نه در Vision (Xray اجازه نمی‌دهد) و نه در sing-box-only
     let mux_on = mux && !singbox_only && !link.to_lowercase().contains("flow=xtls-rprx-vision");
     // Fragment فقط وقتی معنا دارد که اتصال به سرور TLS/TCP باشد و هسته xray باشد
-    let frag_on = fragment && !singbox_only;
+    let mut frag_on = fragment && !singbox_only && frag_ok_for(link);
+    // حافظهٔ خودِ کانفیگ: اگر تازگی همین کانفیگ با Fragment دست‌دهی نشده، دوباره
+    // امتحانش نکن — کاربر نباید به‌خاطرِ یک دکمه «قطع» ببیند.
+    if frag_on && caps::frag_known_bad(link) {
+        log("این کانفیگ قبلاً با Fragment وصل نشد — بدونِ Fragment امتحان می‌کنم");
+        frag_on = false;
+    }
+    if fragment && !frag_on {
+        log("Fragment روی این کانفیگ پشتیبانی نمی‌شود — بدونِ Fragment وصل می‌شوم");
+    }
     log(format!("در حال اتصال به: {}{}{}{}", remark_of(link),
         if frag_on { " · Fragment" } else { "" },
         if mux_on { " · Mux" } else { "" },
@@ -2924,26 +3516,50 @@ pub fn connect_via(link: &str, fragment: bool, bypass_iran: bool, carrier: Optio
     let (port, mport) = free_ports();   // پورتِ پراکسی + پورتِ آمارِ مصرفِ داده
     let _ = std::fs::remove_file(access_log_path());   // هر اتصال، فعالیتِ تازه
     let exe = if singbox_only { bin("sing-box.exe") } else { bin("xray.exe") };
-    let cfg = if is_wg {
-        build_wg_config_via(link, port, carrier.as_deref(), &apps)
-    } else if singbox_only {
-        build_singbox_proxy_config(link, port, mport, &apps)
-    } else {
-        build_config(link, port, fragment, bypass_iran, mport, mux_on, &apps)
-    }.ok_or_else(|| { log("خطا: کانفیگ پشتیبانی نمی‌شود"); "این کانفیگ پشتیبانی نمی‌شود".to_string() })?;
-    let tmp = std::env::temp_dir().join(format!("shabgard_{}.json", std::process::id()));
-    std::fs::write(&tmp, serde_json::to_vec(&cfg).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    let child = Command::new(&exe).arg("run").arg("-c").arg(&tmp)
-        .env("XRAY_LOCATION_ASSET", asset_dir())
-        .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-        .spawn().map_err(|e| { log("خطا: اجرای هسته نشد"); format!("اجرای هسته نشد: {e}") })?;
-    adopt(child.id());
-    if !port_up(port, 6000) || cur_gen() != my_gen {
-        let mut c = child; let _ = c.kill();
-        if cur_gen() != my_gen { return Err("کنسل شد".into()); }
-        log("خطا: اتصال برقرار نشد (کانفیگ/نت مرده)");
-        return Err("اتصال برقرار نشد (کانفیگ/نت)".into());
+    // بالا آوردنِ هسته به‌صورتِ تابع تا اگر Fragment اتصال را شکست، یک‌بار بدونِ آن
+    // تلاش شود (کاربر نباید به‌خاطرِ دکمهٔ DPI از سرورِ سالم محروم شود).
+    let spawn_core = |frag: bool| -> Result<(Child, PathBuf), String> {
+        let cfg = if is_wg {
+            build_wg_config_via(link, port, carrier.as_deref(), &apps)
+        } else if singbox_only {
+            build_singbox_proxy_config(link, port, mport, &apps)
+        } else {
+            build_config(link, port, frag, bypass_iran, mport, mux_on, &apps)
+        }.ok_or_else(|| "این کانفیگ پشتیبانی نمی‌شود".to_string())?;
+        let tmp = std::env::temp_dir().join(format!("shabgard_{}.json", std::process::id()));
+        std::fs::write(&tmp, serde_json::to_vec(&cfg).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let mut child = Command::new(&exe).arg("run").arg("-c").arg(&tmp)
+            .env("XRAY_LOCATION_ASSET", asset_dir())
+            // خروجیِ xray به‌طورِ پیش‌فرض روی stdout است؛ قبلاً null می‌شد و core.err.log
+            // همیشه خالی می‌ماند → هیچ سرنخی از علتِ شکست نداشتیم.
+            .creation_flags(NOWIN).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
+            .spawn().map_err(|e| format!("اجرای هسته نشد: {e}"))?;
+        attach_core_log(&mut child);
+        adopt(child.id());
+        if !port_up(port, 6000) || cur_gen() != my_gen {
+            let mut c = child; let _ = c.kill();
+            let _ = std::fs::remove_file(&tmp);
+            return Err(if cur_gen() != my_gen { "کنسل شد".to_string() }
+                       else { "اتصال برقرار نشد (کانفیگ/نت)".to_string() });
+        }
+        Ok((child, tmp))
+    };
+    if !apps.is_empty() {
+        // در پراکسیِ سیستم هسته نامِ برنامه را نمی‌بیند (نه ادمین) → قاعده اعمال نمی‌شود؛
+        // برای per-app واقعی باید حالتِ TUN روشن باشد. لاگ باید همین را بگوید، نه خلافش.
+        log(format!("حالتِ پراکسی: {} قاعدهٔ per-app نادیده گرفته شد (فقط در TUN کار می‌کند)", apps.len()));
     }
+    let mut frag_used = frag_on;
+    let (child, tmp) = match spawn_core(frag_on) {
+        Ok(v) => v,
+        Err(e) if frag_on && e != "کنسل شد" && cur_gen() == my_gen => {
+            log("⚠️ با Fragment وصل نشد — بدونِ Fragment دوباره تلاش می‌کنم");
+            frag_used = false;
+            let v = spawn_core(false).map_err(|e2| { log(format!("خطا: {e2}")); e2 });
+            match v { Ok(v) => v, Err(e2) => return Err(e2) }
+        }
+        Err(e) => { log(format!("خطا: {e}")); return Err(e); }
+    };
     if cur_gen() != my_gen {
         let mut c = child; let _ = c.kill();
         return Err("کنسل شد".into());
@@ -2957,14 +3573,23 @@ pub fn connect_via(link: &str, fragment: bool, bypass_iran: bool, carrier: Optio
         let mut c = child; let _ = c.kill();
         return Err("کنسل شد".into());
     }
+    // تأییدِ واقعی پیش از دست‌زدن به پراکسیِ سیستم: اگر سرور مرده/گرفتارِ فیلترینگ باشد
+    // پراکسیِ ویندوز دست‌نخورده می‌ماند و اینترنتِ کاربر قطع نمی‌شود.
+    if !probe_proxy_quick(port) {
+        let mut c = child; let _ = c.kill();
+        let _ = std::fs::remove_file(&tmp);
+        log("⛔ این سرور از داخل تونل جواب نداد — پراکسیِ سیستم دست‌نخورده ماند (اینترنتت قطع نشد)");
+        return Err("این سرور جواب نداد — سرور دیگری را امتحان کن".into());
+    }
     set_proxy(&format!("127.0.0.1:{port}"));
     log(format!("✅ متصل شد (پراکسیِ سیستم روی {})", port));
+    caps::note(link, frag_used, true);   // این حالت برای همین کانفیگ کار کرد
     let gen = {
         let mut gme = eng().lock().unwrap();
         gme.gen += 1;
         gme.child = Some(child); gme.exe = Some(exe); gme.connected = true; gme.link = Some(link.to_string()); gme.cfg = Some(tmp); gme.port = port;
         gme.mport = if is_wg { 0 } else { mport };
-        gme.frag_active = frag_on; gme.mux_active = mux_on;
+        gme.frag_active = frag_used; gme.mux_active = mux_on;
         gme.gen
     };
     std::thread::spawn(move || watchdog(gen)); // Kill Switch / اتصالِ مجدد
@@ -3035,7 +3660,7 @@ pub fn disconnect() {
     drop(gme);
     let _ = std::fs::remove_file(access_log_path());  // لاگِ فعالیت روی دیسک نماند
     match sb {
-        // حالتِ TUN/گیم: تونل را ببند (و در گیم‌بوست تنظیماتِ سیستم را برگردان) — رجیستریِ
+        // حالتِ TUN/گیم: تونل را ببند (رَپِر تمیز می‌بندد؛ رجیستریِ پراکسی را دست نزن)
         // پراکسی را دست نزن (وگرنه v2rayNِ علی خراب می‌شود)
         Some(h) => { stop_tun(h, &stop); if was { log(if stop.is_some() { "گیم قطع شد — بوستِ شبکه برگشت، مسیریابی آزاد شد" } else { "TUN قطع شد — مسیریابیِ سیستم آزاد شد" }); } }
         // حالتِ پراکسی: پراکسیِ قبلی (v2rayN/nekobox) را برگردان
@@ -3188,8 +3813,9 @@ fn try_warp_endpoint(ep: &str) -> Option<i32> {
     let tmp = std::env::temp_dir().join(format!("wscan_{}_{}.json", std::process::id(), port));
     std::fs::write(&tmp, serde_json::to_vec(&cfg).ok()?).ok()?;
     let mut child = Command::new(bin("sing-box.exe")).arg("run").arg("-c").arg(&tmp)
-        .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+        .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped())
         .spawn().ok()?;
+    attach_core_log(&mut child);
     adopt(child.id());
     let res = (|| {
         if !port_up(port, 3000) { return None; }
@@ -3557,9 +4183,10 @@ pub fn connect_gool() -> Result<(), String> {
     let cfg = build_gool_config(port, &outer, &inner).ok_or_else(|| "کانفیگِ gool ساخته نشد".to_string())?;
     let tmp = std::env::temp_dir().join(format!("shabgard_gool_{}.json", std::process::id()));
     std::fs::write(&tmp, serde_json::to_vec(&cfg).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    let child = Command::new(bin("sing-box.exe")).arg("run").arg("-c").arg(&tmp)
-        .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+    let mut child = Command::new(bin("sing-box.exe")).arg("run").arg("-c").arg(&tmp)
+        .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped())
         .spawn().map_err(|e| format!("اجرای gool نشد: {e}"))?;
+    attach_core_log(&mut child);
     adopt(child.id());
     if !port_up(port, 12000) || cur_gen() != my_gen {
         let mut c = child; let _ = c.kill();
@@ -3600,9 +4227,10 @@ pub fn connect_warp(carrier: Option<String>) -> Result<(), String> {
     let cfg = build_warp_config(port, carrier.as_deref()).ok_or_else(|| "کانفیگِ WARP ساخته نشد".to_string())?;
     let tmp = std::env::temp_dir().join(format!("shabgard_warp_{}.json", std::process::id()));
     std::fs::write(&tmp, serde_json::to_vec(&cfg).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    let child = Command::new(bin("sing-box.exe")).arg("run").arg("-c").arg(&tmp)
-        .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+    let mut child = Command::new(bin("sing-box.exe")).arg("run").arg("-c").arg(&tmp)
+        .creation_flags(NOWIN).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped())
         .spawn().map_err(|e| format!("اجرای WARP نشد: {e}"))?;
+    attach_core_log(&mut child);
     adopt(child.id());
     if !port_up(port, 9000) || cur_gen() != my_gen {
         let mut c = child; let _ = c.kill();
@@ -3632,6 +4260,61 @@ pub fn connect_warp(carrier: Option<String>) -> Result<(), String> {
     };
     std::thread::spawn(move || watchdog(gen));
     log("✅ WARP متصل شد");
+    Ok(())
+}
+
+// ==========================================================================
+//   Aether — تونلِ WARP روی MASQUE (پروتکلِ جدیدِ کلادفلر)
+//   روی همراه اول WireGuard معمولی (UDP 51820) بسته است؛ ولی MASQUE روی
+//   UDP 443/1701 با «اُپنرِ» STUN رد می‌شود (تست شد: ~۵MB/s روی همراه اول).
+//   هستهٔ Rustِ متن‌بازِ Aether (CluvexStudio/Aether) این کار را می‌کند؛ ما آن را
+//   با یک پراکسیِ محلیِ SOCKS5/HTTP بالا می‌آوریم و پراکسیِ سیستم را به آن می‌دهیم.
+// ==========================================================================
+pub fn connect_aether() -> Result<(), String> {
+    if !core_exists("aether.exe") {
+        return Err("aether.exe پیدا نشد — اپ را دوباره نصب کن".into());
+    }
+    disconnect();
+    let my_gen = cur_gen();
+    log("در حال اتصال با Aether (WARP روی MASQUE)…");
+    let (socks_port, http_port) = free_ports();
+    let dir = app_data_dir();
+    let mut child = Command::new(bin("aether.exe"))
+        .args(["--masque", "--turbo", "-4",
+               "--bind", &format!("127.0.0.1:{socks_port}"),
+               "--http-proxy", &format!("127.0.0.1:{http_port}"),
+               "--quick-reconnect"])
+        .current_dir(&dir)   // هویتِ WARP (aether-masque.toml) همان‌جا ذخیره می‌شود
+        .creation_flags(NOWIN)
+        .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
+        .spawn().map_err(|e| format!("اجرای Aether نشد: {e}"))?;
+    attach_core_log(&mut child);
+    adopt(child.id());
+    // اولین بار: ثبت‌نام در کلادفلر + اسکنِ دروازه (چند ثانیه تا ~۴۵ ثانیه)
+    if !port_up(http_port, 60000) || cur_gen() != my_gen {
+        let mut c = child; let _ = c.kill();
+        if cur_gen() != my_gen { return Err("کنسل شد".into()); }
+        log("خطا: Aether بالا نیامد (دروازهٔ کلادفلر پیدا نشد)");
+        return Err("Aether بالا نیامد — اینترنت را چک کن و دوباره امتحان کن".into());
+    }
+    let ok = probe_proxy(http_port);
+    if cur_gen() != my_gen { let mut c = child; let _ = c.kill(); return Err("کنسل شد".into()); }
+    if !ok {
+        let mut c = child; let _ = c.kill();
+        log("خطا: Aether جواب نداد (تونل ترافیک رد نکرد)");
+        return Err("Aether جواب نداد — دوباره امتحان کن".into());
+    }
+    set_proxy(&format!("127.0.0.1:{http_port}"));
+    let gen = {
+        let mut g = eng().lock().unwrap();
+        g.gen += 1;
+        g.child = Some(child); g.exe = Some(bin("aether.exe"));
+        g.connected = true; g.link = Some("__aether__".into()); g.cfg = None;
+        g.port = http_port; g.mport = 0;
+        g.gen
+    };
+    std::thread::spawn(move || watchdog(gen));
+    log("✅ Aether متصل شد (WARP روی MASQUE)");
     Ok(())
 }
 
@@ -3837,7 +4520,7 @@ pub fn activity(limit: usize) -> Vec<Activity> {
     let p = access_log_path();
     let Ok(data) = std::fs::read(&p) else { return vec![] };
     // فقط انتهای فایل را می‌خوانیم (لاگ می‌تواند بزرگ شود)
-    let tail = if data.len() > 200_000 { &data[data.len() - 200_000..] } else { &data[..] };
+    let tail = if data.len() > 100_000 { &data[data.len() - 100_000..] } else { &data[..] };
     parse_activity(&String::from_utf8_lossy(tail), limit)
 }
 
@@ -3932,6 +4615,8 @@ pub fn wipe_privacy_data() -> (u32, u64) {
     };
     // لاگِ فعالیت (سابقهٔ سایت‌هایی که باز شده — مهم‌ترین داده)
     rm(&access_log_path(), &mut files, &mut bytes);
+    // حافظهٔ تواناییِ کانفیگ‌ها (نامِ سرورها داخلش هست)
+    rm(&app_data_dir().join("caps.json"), &mut files, &mut bytes);
     // وضعیتِ پراکسیِ قبلی — فقط وقتی «وصل نیستیم» پاک شود؛ این فایل حافظهٔ
     // پراکسیِ اصلی کاربر است و پاک‌کردنش وسطِ جلسه یعنی بعد از قطع، پراکسیِ
     // قبلیِ او (مثلاً v2rayN) از بین می‌رود.
@@ -3956,4 +4641,275 @@ pub fn wipe_privacy_data() -> (u32, u64) {
     }
     log(format!("🧹 پاک‌سازیِ حریم خصوصی: {} فایل ({:.1} KB) حذف شد", files, bytes as f64 / 1024.0));
     (files, bytes)
+}
+
+// ───────────────────────── تست‌ها ─────────────────────────
+// تستِ خودکارِ موتور: ساختِ کانفیگ با کانفیگ‌های نمونهٔ هر پروتکل و اعتبارسنجیِ
+// خروجی با خودِ xray (`-test`). شبکه لازم نیست؛ اگر xray نبود فقط همان تست رد می‌شود.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VLESS_REALITY: &str = "vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443?type=tcp&security=reality&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=ab12&sni=www.example.com&fp=chrome&flow=xtls-rprx-vision#reality";
+    const VLESS_WS_TLS: &str = "vless://11111111-2222-3333-4444-555555555555@203.0.113.11:443?type=ws&security=tls&sni=cdn.example.com&path=%2Fws&host=cdn.example.com#ws";
+    const TROJAN_TCP: &str = "trojan://pass123@203.0.113.12:443?security=tls&sni=example.org&type=tcp#trojan";
+    const SS: &str = "ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@203.0.113.13:8388#ss";
+    const HY2: &str = "hysteria2://pass@203.0.113.14:443?sni=example.net#hy2";
+    const KCP: &str = "vless://11111111-2222-3333-4444-555555555555@203.0.113.15:443?type=kcp&security=none#kcp";
+
+    fn build(link: &str, frag: bool) -> Value {
+        build_config(link, 10808, frag, false, 0, false, &[]).expect("config built")
+    }
+
+    #[test]
+    fn config_engine_matches_v2rayn_baseline() {
+        for link in [VLESS_REALITY, VLESS_WS_TLS, TROJAN_TCP, SS] {
+            let c = build(link, false);
+            assert_eq!(c["dns"]["servers"][0], "localhost");
+            let so = &c["outbounds"][0]["streamSettings"]["sockopt"];
+            assert_eq!(so["tcpNoDelay"], true);
+            assert!(so.get("tcpFastOpen").is_none(), "tcpFastOpen نباید باشد");
+            assert!(so.get("happyEyeballs").is_none(), "happyEyeballs نباید باشد");
+            assert_eq!(c["inbounds"][0]["sniffing"]["routeOnly"], true);
+            assert_eq!(c["outbounds"][0]["mux"]["enabled"], false);
+            assert!(c["outbounds"][0]["streamSettings"].get("finalmask").is_none());
+            assert_eq!(c["outbounds"][0]["tag"], "proxy");
+        }
+    }
+
+    #[test]
+    fn fragment_only_where_supported() {
+        for l in [VLESS_REALITY, VLESS_WS_TLS, TROJAN_TCP, SS] {
+            assert!(frag_ok_for(l), "باید پشتیبانی شود: {l}");
+        }
+        for l in [HY2, KCP, "tuic://p@1.1.1.1:443#t", "wg://abc", "anytls://p@1.1.1.1:443#a"] {
+            assert!(!frag_ok_for(l), "نباید پشتیبانی شود: {l}");
+        }
+        let c = build(VLESS_REALITY, true);
+        assert_eq!(c["outbounds"][0]["streamSettings"]["finalmask"]["tcp"][0]["type"], "fragment");
+    }
+
+    #[test]
+    fn unknown_speed_is_not_penalised() {
+        assert_eq!(result_score(200, 0, 0), 200);          // اندازه‌گیری‌نشده
+        assert!(result_score(200, 5, 0) > result_score(200, 0, 0)); // سرعتِ نزدیکِ صفر
+        assert_eq!(result_score(200, 500, 10), 220);
+    }
+
+    #[test]
+    fn generated_configs_pass_xray_test() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries");
+        let xray = dir.join("xray.exe");
+        if !xray.exists() {
+            eprintln!("⚠️ xray.exe نیست — اعتبارسنجیِ کانفیگ رد شد");
+            return;
+        }
+        for (i, link) in [VLESS_REALITY, VLESS_WS_TLS, TROJAN_TCP, SS].iter().enumerate() {
+            for frag in [false, true] {
+                let cfg = build(link, frag);
+                let p = std::env::temp_dir().join(format!("shabgard_test_{i}_{frag}.json"));
+                std::fs::write(&p, serde_json::to_vec(&cfg).unwrap()).unwrap();
+                let out = Command::new(&xray).arg("-test").arg("-c").arg(&p)
+                    .env("XRAY_LOCATION_ASSET", &dir).output().expect("اجرای xray");
+                let txt = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+                let _ = std::fs::remove_file(&p);
+                assert!(out.status.success(), "xray -test رد شد (frag={frag}): {link}\n{txt}");
+            }
+        }
+    }
+
+    // بایپسِ ایران نباید دامنه را با DNSِ محلی resolve کند: ISP برای سایت‌های بلاک‌شده
+    // IPِ ایران می‌دهد و geoip:ir آن را «مستقیم» می‌کرد → سایتِ خارجی باز نمی‌شد.
+    #[test]
+    fn iran_bypass_never_resolves_domains() {
+        let c = build_config(VLESS_REALITY, 10808, false, true, 0, false, &[]).expect("config built");
+        assert_eq!(c["routing"]["domainStrategy"], "AsIs");
+        let rules = c["routing"]["rules"].as_array().unwrap();
+        assert!(rules.iter().any(|r| r["domain"].as_array()
+            .map(|d| d.iter().any(|x| x == "domain:ir")).unwrap_or(false)),
+            "قاعدهٔ دامنه‌های .ir نیست");
+        assert!(!rules.iter().any(|r| r.get("process").is_some()),
+            "قاعدهٔ process در پراکسیِ سیستم نباید باشد");
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries");
+        let xray = dir.join("xray.exe");
+        if xray.exists() {
+            let p = std::env::temp_dir().join("shabgard_bypass_test.json");
+            std::fs::write(&p, serde_json::to_vec(&c).unwrap()).unwrap();
+            let out = Command::new(&xray).arg("-test").arg("-c").arg(&p)
+                .env("XRAY_LOCATION_ASSET", &dir).output().expect("اجرای xray");
+            let txt = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            let _ = std::fs::remove_file(&p);
+            assert!(out.status.success(), "xray -test رد شد (بایپس):\n{txt}");
+        }
+    }
+}
+
+// تستِ نیمهٔ sing-box (hy2/tuic/anytls) با `sing-box check` — شبکه لازم نیست.
+#[cfg(test)]
+mod tests_singbox {
+    use super::*;
+
+    const HY2: &str = "hysteria2://pass@203.0.113.14:443?sni=example.net#hy2";
+    const TUIC: &str = "tuic://11111111-2222-3333-4444-555555555555:pass@203.0.113.16:443?congestion_control=bbr&alpn=h3&sni=example.net#tuic";
+    const ANYTLS: &str = "anytls://pass@203.0.113.17:443?sni=example.net&insecure=1#anytls";
+
+    #[test]
+    fn singbox_configs_pass_check() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries");
+        let exe = dir.join("sing-box.exe");
+        if !exe.exists() {
+            eprintln!("⚠️ sing-box.exe نیست — اعتبارسنجی رد شد");
+            return;
+        }
+        for (i, link) in [HY2, TUIC, ANYTLS].iter().enumerate() {
+            let cfg = build_singbox_proxy_config(link, 10809, 0, &[]).expect("sing-box config");
+            let p = std::env::temp_dir().join(format!("shabgard_sb_test_{i}.json"));
+            std::fs::write(&p, serde_json::to_vec(&cfg).unwrap()).unwrap();
+            let out = Command::new(&exe).arg("check").arg("-c").arg(&p).output().expect("اجرای sing-box");
+            let txt = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            let _ = std::fs::remove_file(&p);
+            assert!(out.status.success(), "sing-box check رد شد: {link}\n{txt}");
+        }
+    }
+
+    // TUN: QUIC (UDP/443) بلاک نمی‌شود (بلاک کردنش تجربهٔ علی را کندتر کرد)،
+    // قاعدهٔ geoip-ir نیست (برای هر اتصال دامنه را resolve می‌کرد) و find_process
+    // فقط وقتی قاعدهٔ پروسه‌ای/زنجیرهٔ Fragment هست روشن می‌شود.
+    #[test]
+    fn tun_keeps_quic_and_needs_no_geoip_resolve() {
+        for game in [false, true] {
+            let cfg = build_tun_config_apps(HY2, game, true, &[], 0).expect("tun config");
+            let rules = cfg["route"]["rules"].as_array().unwrap();
+            // هیچ قاعده‌ای UDP/443 را رد نمی‌کند → QUIC از تونل می‌رود
+            assert!(!rules.iter().any(|r| r["action"] == "reject" && r["port"] == 443),
+                "QUIC در TUN نباید بلاک شود (game={game})");
+            // قاعدهٔ rule_set (geoip-ir) حذف شده: برای هر اتصال یک resolveِ اضافه بود
+            assert!(!rules.iter().any(|r| !r["rule_set"].is_null()),
+                "قاعدهٔ rule_set نباید بماند");
+            assert!(cfg["route"]["rule_set"].is_null() ||
+                cfg["route"]["rule_set"].as_array().map(|a| a.is_empty()).unwrap_or(false),
+                "rule_setِ ریموت نباید باشد");
+            // بدونِ قاعدهٔ پروسه‌ای، find_process خاموش است (هزینهٔ lookup برای هر اتصال)
+            assert_eq!(cfg["route"]["find_process"], false, "find_process باید خاموش باشد");
+            let direct = |d: &dyn Fn(&str) -> bool| rules.iter().any(|r|
+                r["outbound"] == "direct" && r["domain_suffix"].as_array()
+                    .map(|a| a.iter().any(|x| x.as_str().map(d).unwrap_or(false))).unwrap_or(false));
+            assert!(direct(&|x| x == ".ir"), "قاعدهٔ مسیرِ direct برای .ir نیست");
+            assert!(direct(&|x| x == ".digikala.com"), "دامنه‌های ایرانیِ .com در مسیر نیست");
+            assert!(rules.iter().any(|r| r["outbound"] == "direct" && r["domain"].as_array()
+                .map(|a| a.iter().any(|x| x == "digikala.com")).unwrap_or(false)),
+                "قاعدهٔ domain برای دامنه‌های ایرانی نیست");
+            // DNSِ همان دامنه‌ها هم محلی (وگرنه IPِ خارجی می‌آید و direct کند می‌شود)
+            assert!(cfg["dns"]["rules"].as_array().unwrap().iter().any(|r|
+                r["server"] == "local-dns" && r["domain"].as_array()
+                    .map(|a| a.iter().any(|x| x == "digikala.com")).unwrap_or(false)),
+                "DNSِ محلی برای دامنه‌های ایرانی نیست");
+            assert!(cfg["dns"]["rules"].as_array().unwrap().iter().any(|r|
+                r["server"] == "local-dns" && r["domain_suffix"].as_array()
+                    .map(|a| a.iter().any(|x| x == ".ir")).unwrap_or(false)),
+                "DNSِ محلی برای .ir نیست");
+        }
+        // زنجیرهٔ Fragment از روی نامِ پروسه مسیریابی می‌کند → find_process لازم است
+        let chain = build_tun_config_apps(HY2, false, true, &[], 6000).expect("chain config");
+        assert_eq!(chain["route"]["find_process"], true, "با زنجیرهٔ Fragment باید روشن باشد");
+        // اعتبارسنجیِ واقعی با خودِ sing-box (شبکه لازم نیست)
+        let cfg = build_tun_config_apps(HY2, false, true, &[], 0).expect("tun config");
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries");
+        let exe = dir.join("sing-box.exe");
+        if exe.exists() {
+            let p = std::env::temp_dir().join("shabgard_tun_test.json");
+            std::fs::write(&p, serde_json::to_vec(&cfg).unwrap()).unwrap();
+            let out = Command::new(&exe).arg("check").arg("-c").arg(&p).output().expect("اجرای sing-box");
+            let txt = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            let _ = std::fs::remove_file(&p);
+            assert!(out.status.success(), "sing-box check رد شد (TUN):\n{txt}");
+        }
+    }
+}
+
+// تستِ حسابداریِ بودجه و تبدیلِ بایت/زمان به KB/s
+#[cfg(test)]
+mod tests_budget {
+    use super::*;
+
+    #[test]
+    fn budget_accounting() {
+        let cap = TEST_BUDGET_MB * 1_048_576;
+        TEST_BYTES.store(0, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(budget_left(), cap);
+        assert_eq!(kbps_of(262_144, 1.0), 256);      // ۲۵۶KB در ۱ ثانیه
+        assert_eq!(kbps_of(1, 0.02), 1);             // کفِ مخرج از تقسیم بر صفر جلوگیری می‌کند
+        assert_eq!(speed_score(262_144, 0.3, false), 1);   // بدنهٔ نصفه = تهٔ لیست
+        assert_eq!(speed_score(262_144, 1.0, true), 256);  // بدنهٔ کامل = سرعتِ واقعی
+        TEST_BYTES.store(cap, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(budget_left(), 0);                // تمام‌شده، نه منفی
+        TEST_BYTES.store(cap + 999, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(budget_left(), 0);
+        TEST_BYTES.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+
+// ── A/B ماسکِ ضد-DPI (قبل از هر تعویضِ باینری) ──
+// همان کانفیگ، دو ماسک: fragment فعلی در برابر oob (fork پترنیها).
+// اجرا (شبکهٔ واقعی لازم است):
+//   SHABGARD_XRAY="...\xray.exe" SHABGARD_AB_LINKS=links.txt \
+//   cargo test --release ab_mask_oob -- --ignored --nocapture
+// هر خط: mask · OK/FAIL · میانهٔ تأخیر · نامِ سرور  → هم در stdout هم در ab_mask.log
+#[cfg(test)]
+mod tests_ab {
+    use super::*;
+
+    fn run(link: &str, mask: &str) -> Option<i32> {
+        let (port, _) = free_ports();
+        let mut cfg = build_config(link, port, true, false, 0, false, &[])?;
+        if mask == "oob" {
+            // oob باید آخرین ماسکِ TCP باشد؛ روی سوکت کار می‌کند و ادمین نمی‌خواهد
+            cfg["outbounds"][0]["streamSettings"]["finalmask"]["tcp"] =
+                serde_json::json!([{ "type": "oob", "settings": { "bytes": [0] } }]);
+        }
+        let tmp = std::env::temp_dir().join(format!("ab_{}_{mask}.json", std::process::id()));
+        std::fs::write(&tmp, serde_json::to_vec(&cfg).ok()?).ok()?;
+        let exe = std::env::var("SHABGARD_XRAY").map(PathBuf::from)
+            .unwrap_or_else(|_| bin("xray.exe"));
+        let mut c = Command::new(&exe).arg("run").arg("-c").arg(&tmp)
+            .env("XRAY_LOCATION_ASSET", asset_dir())
+            .creation_flags(NOWIN).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
+            .spawn().ok()?;
+        attach_core_log(&mut c);
+        for _ in 0..60 { if port_up(port, 100) { break } std::thread::sleep(Duration::from_millis(100)); }
+        let mut s = delay_samples_via_proxy(port, 3);
+        let _ = c.kill(); let _ = c.wait(); let _ = std::fs::remove_file(&tmp);
+        s.sort_unstable();
+        s.get(s.len() / 2).copied()
+    }
+
+    #[test]
+    #[ignore]
+    fn ab_mask_oob() {
+        let Ok(path) = std::env::var("SHABGARD_AB_LINKS") else {
+            eprintln!("SHABGARD_AB_LINKS تنظیم نشده — تست رد شد");
+            return;
+        };
+        let links: Vec<String> = std::fs::read_to_string(&path).unwrap_or_default()
+            .lines().map(str::trim).filter(|l| l.contains("://"))
+            .map(String::from).collect();
+        if links.is_empty() { eprintln!("فایلی خالی است: {path}"); return; }
+        let logp = app_data_dir().join("ab_mask.log");
+        println!("# {} کانفیگ · xray={}", links.len(),
+            std::env::var("SHABGARD_XRAY").unwrap_or_else(|_| "bundled".into()));
+        for l in &links {
+            for mask in ["fragment", "oob"] {
+                let line = match run(l, mask) {
+                    Some(ms) => format!("{mask}\tOK\t{ms}ms\t{}", remark_of(l)),
+                    None => format!("{mask}\tFAIL\t-\t{}", remark_of(l)),
+                };
+                println!("{line}");
+                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&logp) {
+                    use std::io::Write;
+                    let _ = writeln!(f, "{line}");
+                }
+            }
+        }
+    }
 }

@@ -12,6 +12,12 @@
 - منبع: https://github.com/XTLS/Xray-core
 - کاربرد: موتورِ اتصال و لایهٔ Fragment؛ بایناریِ رسمیِ ویندوز، بدونِ تغییر، به‌عنوانِ پروسهٔ جدا.
 
+## Aether — 2.5.0
+
+- پروانه: **GNU Affero General Public License v3.0** ([متن](LICENSES/aether-AGPL-3.0.txt))
+- منبع: https://github.com/CluvexStudio/Aether
+- کاربرد: تونلِ WARP روی MASQUE (تبِ Aether)؛ بایناریِ رسمیِ ویندوز، بدونِ تغییر، به‌عنوانِ پروسهٔ جدا.
+
 ## sing-box — 1.13.19
 
 - پروانه: **GNU General Public License v3.0 or later** ([متن](LICENSES/GPL-3.0.txt))

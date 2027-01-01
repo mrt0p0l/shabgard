@@ -64,7 +64,6 @@
     </div>
   </div>
 
-
   <!-- Settings modal -->
   <div class="modal" id="setModal">
     <div class="modal-box">
@@ -73,6 +72,14 @@
         <svg class="ic"><use href="#ic-gear"/></svg><span data-i18n="set_title">تنظیمات</span>
       </div>
       <div class="set-body">
+        <div class="set-sec">
+          <div class="set-h"><svg class="ic"><use href="#ic-plus"/></svg><span data-i18n="cfg_title">کانفیگ‌ها و برنامه‌ها</span></div>
+          <div class="set-note" data-i18n="cfg_note">کانفیگِ خودت، ساب‌ها، ورود از تلگرام، قاعده‌های هر برنامه و رلهٔ اضطراری — هرکدام یک پنجرهٔ جدا، به‌جای شلوغ‌کردنِ صفحهٔ اصلی.</div>
+          <div class="row-end" style="gap:6px;flex-wrap:wrap">
+            <button class="btn" id="btnCfgOpen"><svg class="ic"><use href="#ic-plus"/></svg><span data-i18n="cfg_open">کانفیگ‌ها</span></button>
+            <button class="btn" id="btnPaOpen"><svg class="ic"><use href="#ic-route"/></svg><span data-i18n="pa_open">برنامه‌ها</span></button>
+          </div>
+        </div>
         <div class="set-sec">
           <div class="set-h"><svg class="ic"><use href="#ic-palette"/></svg><span data-i18n="set_theme">ظاهر</span></div>
           <div class="theme-grid" id="themeGrid"></div>
@@ -106,18 +113,191 @@
         <div class="set-sec">
           <div class="set-h"><svg class="ic"><use href="#ic-refresh"/></svg><span data-i18n="upd_title">به‌روزرسانی</span></div>
           <div class="set-note" id="updNote">…</div>
+          <div class="set-note" style="font-size:11px;opacity:.7">نسخهٔ فعلی: <span id="appVersion">…</span></div>
           <button class="btn primary" id="btnUpdate" style="display:none"><svg class="ic"><use href="#ic-down"/></svg><span data-i18n="upd_install">دانلود و نصب</span></button>
+          <div class="set-note" id="updSignNote" style="font-size:11px;opacity:.7" data-i18n="upd_unsigned">اگر ویندوز هنگامِ نصب هشدارِ SmartScreen داد: More info → Run anyway. (نسخهٔ فعلی امضای تجاری ندارد.)</div>
+        </div>
+        <div class="set-sec">
+          <div class="set-h"><svg class="ic"><use href="#ic-shield"/></svg><span data-i18n="tools_title">ابزارهای گیمینگ</span></div>
+          <div class="set-note" data-i18n="tools_note">فیکسِ دیسکورد، شتاب‌دهندهٔ دانلود، تستِ نشتِ DNS — با یک کلیک.</div>
+          <div class="row-end" style="gap:6px;flex-wrap:wrap">
+            <button class="btn" id="btnDiscordFix"><svg class="ic"><use href="#ic-gamepad"/></svg><span data-i18n="discord_fix">فیکسِ دیسکورد (صدا)</span></button>
+            <button class="btn" id="btnDlAccel"><svg class="ic"><use href="#ic-down"/></svg><span data-i18n="dl_accel">شتاب‌دهندهٔ دانلود</span></button>
+            <button class="btn" id="btnDnsTest"><svg class="ic"><use href="#ic-globe"/></svg><span data-i18n="dns_test">تستِ نشتِ DNS</span></button>
+          </div>
+        </div>
+        <div class="set-sec">
+          <div class="set-h"><svg class="ic"><use href="#ic-save"/></svg><span data-i18n="data_title">پشتیبان / بازیابی</span></div>
+          <div class="set-note" data-i18n="data_note">همهٔ تنظیمات، ساب‌ها، کانفیگ‌ها و قاعده‌های برنامه را در یک فایل ذخیره یا از آن بازیابی کن (برای انتقال به PC دیگر).</div>
+          <div class="row-end" style="gap:6px;flex-wrap:wrap">
+            <button class="btn" id="btnExport"><svg class="ic"><use href="#ic-save"/></svg><span data-i18n="export_btn">خروجی (Export)</span></button>
+            <button class="btn" id="btnImport"><svg class="ic"><use href="#ic-plus"/></svg><span data-i18n="import_btn">ورودی (Import)</span></button>
+            <input type="file" id="importFile" accept="application/json" style="display:none" />
+          </div>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- Configs modal: my configs / subs / telegram import -->
+  <div class="modal" id="cfgModal">
+    <div class="modal-box tall">
+      <div class="modal-head">
+        <button class="modal-x" id="cfgClose"><svg class="ic"><use href="#ic-x"/></svg></button>
+        <svg class="ic"><use href="#ic-plus"/></svg><span data-i18n="mc_title">کانفیگِ خودت</span>
+      </div>
+      <div class="cfg-body">
+        <p class="hint"><span data-i18n="mc_hint">لینکِ کانفیگ‌ها را بگذار (هر خط یکی):</span> <code>vless://</code> <code>vmess://</code> <code>trojan://</code> <code>ss://</code> <code>hysteria2://</code> <code>tuic://</code><br><span data-i18n="mc_wg">یا کلِ کانفیگِ WireGuard را پیست کن (Windscribe / Proton — با اکانتِ خودت)</span></p>
+        <textarea id="mcBox" class="textarea" rows="3" placeholder="vless://…&#10;vmess://…"></textarea>
+        <div class="row-end"><button class="btn green" id="mcAdd"><svg class="ic"><use href="#ic-plus"/></svg><span data-i18n="mc_add">افزودن کانفیگ</span></button></div>
+        <div class="minilist" id="mcList"></div>
+
+        <h3 data-i18n="subs_title">ساب‌ها (Subscription)</h3>
+        <div class="sub-row">
+          <input class="search grow" id="subEntry" placeholder="https://…/sub" />
+          <button class="btn primary" id="subAdd"><svg class="ic"><use href="#ic-plus"/></svg><span data-i18n="sub_add">افزودن ساب</span></button>
+        </div>
+        <div class="minilist" id="subList"></div>
+
+        <h3 data-i18n="tg_import_title">وارد کردن از تلگرام / متن</h3>
+        <p class="hint" data-i18n="tg_import_hint">متنِ یک پیامِ تلگرام (یا هر متنی که لینکِ کانفیگ دارد) را اینجا پیست کن — همهٔ لینک‌های vless/vmess/… خودکار استخراج می‌شوند.</p>
+        <textarea id="tgBox" class="textarea" rows="3" placeholder="vless://…"></textarea>
+        <div class="row-end"><button class="btn" id="tgExtract"><svg class="ic"><use href="#ic-copy"/></svg><span data-i18n="tg_extract">استخراج و افزودن</span></button></div>
+        <div class="minilist" id="tgResult"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Per-app routing modal -->
+  <div class="modal" id="paModal">
+    <div class="modal-box tall">
+      <div class="modal-head">
+        <button class="modal-x" id="paClose"><svg class="ic"><use href="#ic-x"/></svg></button>
+        <svg class="ic"><use href="#ic-route"/></svg><span data-i18n="pa_title">کنترلِ برنامه‌ها</span>
+      </div>
+      <div class="cfg-body">
+        <p class="hint" data-i18n="pa_hint">برای هر برنامه یک حالت انتخاب کن: از تونل، مستقیم، یا بلاک.</p>
+        <div class="pa-mode-note" id="paModeNote"></div>
+        <div class="pa-bar">
+          <input class="search grow" id="paSearch" dir="ltr" placeholder="Search apps…" />
+          <button class="btn primary" id="paScan"><svg class="ic"><use href="#ic-refresh"/></svg><span data-i18n="pap_scan">اسکنِ سیستم</span></button>
+          <button class="btn" id="paGaming"><svg class="ic"><use href="#ic-gamepad"/></svg><span data-i18n="pap_gaming">پیش‌فرضِ گیمینگ</span></button>
+        </div>
+        <div class="pa-chips">
+          <button class="chip" data-f="all" data-i18n="pap_all">همه</button>
+          <button class="chip on" data-f="run" data-i18n="pap_run">در حال اجرا</button>
+          <button class="chip" data-f="mine" data-i18n="pap_mine">قاعده‌های من</button>
+        </div>
+        <div class="pa-sum" id="paSum"></div>
+        <div class="pa-list" id="paList"></div>
+        <div class="pa-more" id="paMore" style="display:none"><button class="btn mini" id="paMoreBtn"><span data-i18n="pap_more">نمایشِ بیشتر</span></button></div>
+        <div class="pa-bar" style="margin-top:8px">
+          <input class="search grow" id="paName" dir="ltr" placeholder="C:\...\app.exe" />
+          <select id="paMode">
+            <option value="p" data-i18n="pa_proxy">از تونل</option>
+            <option value="d" data-i18n="pa_direct">مستقیم</option>
+            <option value="b" data-i18n="pa_block">بلاک</option>
+          </select>
+          <button class="btn green" id="paAdd"><svg class="ic"><use href="#ic-plus"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Tabs: servers / relay — بالای پنل‌ها می‌ماند تا جای‌شان عوض نشود ===== -->
+  <nav class="tabbar" id="mainTabs">
+    <button class="tab-btn on" data-tab="servers"><svg class="ic"><use href="#ic-globe"/></svg><span data-i18n="tab_servers">سرورها</span></button>
+    <button class="tab-btn" data-tab="relay"><svg class="ic"><use href="#ic-moon"/></svg><span data-i18n="tab_relay">رلهٔ اضطراری</span></button>
+    <button class="tab-btn" data-tab="aether"><svg class="ic"><use href="#ic-zap"/></svg><span data-i18n="tab_aether">Aether (WARP)</span></button>
+  </nav>
+
+  <!-- ===== Relay — its own tab (was the Blackout modal) ===== -->
+  <section class="panel" id="tab-relay">
+    <div class="cfg-body relay-wrap">
+        <p class="hint" data-i18n="bo_desc">وقتی اینترنت تقریباً قطع است، رله از مسیرِ گوگل + کلادفلر تونل می‌زند. یک‌بار طبقِ مراحل بساز، بعد آن را به‌عنوانِ یک VPNِ جدا روشن کن (جدا از لیستِ سرورها).</p>
+        <div class="relay-connect">
+          <div class="relay-info">
+            <div class="relay-state" id="relayState" data-i18n="relay_state0">رله هنوز تنظیم نشده</div>
+            <div class="relay-hint" id="relayHint" data-i18n="relay_hint0">مراحلِ پایین را انجام بده</div>
+          </div>
+          <button class="btn-relay" id="relayConnect" data-i18n="relay_connect" disabled>اتصالِ رله</button>
+        </div>
+
+        <div class="wizard" id="wizard">
+          <div class="wz">
+            <div class="wz-num">1</div>
+            <div class="wz-body">
+              <b data-i18n="wz1_t">یک کلیدِ امن بساز</b> <span data-i18n="wz1_b">— هر رشته‌ای (این رمزِ بینِ گوگل و کلادفلرِ توست):</span>
+              <input class="wz-in" id="wzKey" placeholder="MyS3cret_912xQ" />
+            </div>
+          </div>
+
+          <div class="wz">
+            <div class="wz-num">2</div>
+            <div class="wz-body">
+              <b data-i18n="wz2_t">Cloudflare Worker بساز</b> <span data-i18n="wz2_a">— برو به</span> <a class="lnk" href="https://dash.cloudflare.com">dash.cloudflare.com</a> <span data-i18n="wz2_b">→ Workers &amp; Pages → Create → Worker. یک اسم بده؛ آدرسش می‌شود مثلِ</span> <code>myrelay.username.workers.dev</code><span data-i18n="wz2_c">. آن آدرس را اینجا بگذار:</span>
+              <input class="wz-in" id="wzWorker" placeholder="myrelay.username.workers.dev" />
+              <div class="code-head"><span data-i18n="wz2_code">کدِ Worker (این را داخلِ ادیتور پیست کن → Deploy)</span><button class="btn mini" id="copyWorker"><svg class="ic"><use href="#ic-copy"/></svg><span data-i18n="copy">کپی</span></button></div>
+              <pre class="code" id="workerCode">…</pre>
+            </div>
+          </div>
+
+          <div class="wz">
+            <div class="wz-num">3</div>
+            <div class="wz-body">
+              <b data-i18n="wz3_t">Google Apps Script بساز</b> <span data-i18n="wz3_a">— برو به</span> <a class="lnk" href="https://script.google.com/home/projects/create">script.google.com</a> <span data-i18n="wz3_b">→ New project. این کدِ آماده (با کلید و آدرسِ خودت پُر شده) را کپی و پیست کن:</span>
+              <div class="code-head"><span data-i18n="wz3_code">کدِ Code.gs (آماده)</span><button class="btn mini" id="copyGas"><svg class="ic"><use href="#ic-copy"/></svg><span data-i18n="copy">کپی</span></button></div>
+              <pre class="code" id="gasCode">…</pre>
+              <span data-i18n="wz3_deploy">سپس بالا سمتِ راست Deploy → New deployment → کنارِ «Select type» چرخ‌دنده → Web app → «Who has access» = Anyone → Deploy.</span>
+              <div class="oauth-note">
+                <svg class="ic"><use href="#ic-alert"/></svg><b data-i18n="oauth_t">گوگل یک هشدار نشان می‌دهد</b> <span data-i18n="oauth_b">(چون اپِ شخصیِ خودت است، کاملاً امن است). این مراحل را دنبال کن:</span>
+                <ol>
+                  <li data-i18n="oauth_1">«Authorize access» → اکانتِ جیمیلت را انتخاب کن.</li>
+                  <li data-i18n="oauth_2">صفحه‌ی «Google hasn't verified this app» → پایین «Advanced» را بزن.</li>
+                  <li data-i18n="oauth_3">«Go to … (unsafe)» را بزن.</li>
+                  <li data-i18n="oauth_4">در آخر «Continue» / «Allow» را بزن تا اجازه بدهی.</li>
+                </ol>
+              </div>
+              <span data-i18n="wz3_id">حالا آدرسی مثلِ …/macros/s/AKfyc…/exec می‌دهد؛ قسمتِ AKfyc… را اینجا بگذار:</span>
+              <textarea class="wz-in wz-ta" id="wzScript" rows="2" placeholder="AKfyc… (Script ID)" spellcheck="false"></textarea>
+              <div class="muted" data-i18n="wz3_multi">چند اکانت: هر Script ID را در یک خطِ جدا بگذار. هر اکانتِ گوگل سهمِ جدا از محدودیتِ روزانه دارد.</div>
+            </div>
+          </div>
+
+          <div class="wz">
+            <div class="wz-num">4</div>
+            <div class="wz-body">
+              <b data-i18n="wz4_t">ذخیره و آماده‌سازی:</b>
+              <button class="btn green" id="wzSave"><svg class="ic"><use href="#ic-save"/></svg><span data-i18n="wz4_save">ذخیره کن</span></button>
+              <div class="muted" data-i18n="wz4_note" style="margin-top:6px">بعد از ذخیره، دکمه‌ی «اتصالِ رله» بالا فعال می‌شود.</div>
+            </div>
+          </div>
+        </div>
+    </div>
+  </section>
+
+  <!-- ===== Aether — WARP روی MASQUE (برای همراه اول) ===== -->
+  <section class="panel" id="tab-aether">
+    <div class="cfg-body relay-wrap">
+        <p class="hint" data-i18n="ae_desc">اتصال به WARP کلادفلر با پروتکلِ MASQUE. روی همراه اول کار می‌کند (WireGuard معمولی روی همراه اول بسته است). فقط دکمه را بزن؛ خودش دروازهٔ کلادفلر را پیدا می‌کند و یک پراکسیِ محلی می‌سازد.</p>
+        <div class="relay-connect">
+          <div class="relay-info">
+            <div class="relay-state" id="aetherState" data-i18n="ae_state0">Aether آماده است</div>
+            <div class="relay-hint" id="aetherHint" data-i18n="ae_hint0">برای اتصال دکمه را بزن</div>
+          </div>
+          <button class="btn-relay" id="aetherConnect" data-i18n="ae_connect">اتصال Aether</button>
+        </div>
+        <p class="hint" data-i18n="ae_note">بارِ اول چند ثانیه طول می‌کشد (ثبت‌نام در کلادفلر و پیدا کردنِ دروازه). اینترنتِ مرورگر از این اتصال رد می‌شود.</p>
+    </div>
+  </section>
+
   <!-- Log modal (backstage) -->
   <div class="modal" id="logModal">
-    <div class="modal-box">
+    <div class="modal-box tall">
       <div class="modal-head">
         <button class="modal-x" id="logClose"><svg class="ic"><use href="#ic-x"/></svg></button>
         <svg class="ic"><use href="#ic-terminal"/></svg><span data-i18n="log_title">لاگِ پشت‌صحنه</span>
+        <button class="btn mini" id="logCopy" style="margin-inline-start:auto"><svg class="ic"><use href="#ic-copy"/></svg><span data-i18n="log_copy">کپی</span></button>
       </div>
       <pre class="log-pre" id="logPre">—</pre>
     </div>
@@ -149,25 +329,32 @@
     </div>
   </div>
 
-  <!-- Tabs -->
-  <nav class="tabs" id="tabs">
-    <button class="tab active" data-tab="servers"><svg class="ic"><use href="#ic-globe"/></svg><span data-i18n="tab_servers">سرورها</span></button>
-    <button class="tab" data-tab="myconfig"><svg class="ic"><use href="#ic-plus"/></svg><span data-i18n="tab_myconfig">کانفیگِ من</span></button>
-    <button class="tab" data-tab="blackout"><svg class="ic"><use href="#ic-moon"/></svg><span data-i18n="tab_blackout">بلک‌اوت</span></button>
-  </nav>
+  <!-- Update banner (home page) -->
+  <div class="upd-banner" id="updBanner" style="display:none">
+    <svg class="ic" id="updIcon"><use href="#ic-down"/></svg>
+    <div class="upd-banner-body">
+      <span id="updBannerText">New version available</span>
+      <div class="upd-progress" id="updProgress" style="display:none">
+        <div class="upd-progress-bar"><i id="updProgressBar"></i></div>
+        <span class="upd-progress-txt" id="updProgressTxt"></span>
+      </div>
+    </div>
+    <button class="upd-banner-btn" id="updBannerBtn">Download &amp; install</button>
+  </div>
 
-  <!-- ===== Servers tab ===== -->
+  <!-- ===== Main panel (one screen) ===== -->
   <section class="panel active" id="tab-servers">
 
     <div class="toolbar">
       <div class="tools-left">
+        <button class="btn primary" id="btnBest"><svg class="ic"><use href="#ic-shield"/></svg><span data-i18n="best">اتصالِ خودکار به بهترین</span></button>
         <button class="btn" id="btnTest"><svg class="ic"><use href="#ic-zap"/></svg><span data-i18n="testAll">تست همه</span></button>
+        <span class="tb-sep"></span>
+        <button class="btn icon-only" id="btnCfg" title="Configs"><svg class="ic"><use href="#ic-plus"/></svg></button>
+        <button class="btn icon-only" id="btnApps" title="Per-app rules"><svg class="ic"><use href="#ic-route"/></svg></button>
         <button class="btn icon-only" id="btnRefresh" title="Refresh"><svg class="ic"><use href="#ic-refresh"/></svg></button>
         <button class="btn icon-only" id="btnDaily" title="Daily top-5" style="display:none"><svg class="ic"><use href="#ic-copy"/></svg></button>
         <button class="btn icon-only" id="btnAnalyze" title="Analyze"><svg class="ic"><use href="#ic-flask"/></svg></button>
-        <button class="btn toggle" id="btnOnlyWorking"><svg class="ic"><use href="#ic-check"/></svg><span data-i18n="onlyWorking">فقط کارآمد</span></button>
-        <button class="btn" id="btnWarp" title="Cloudflare WARP"><svg class="ic"><use href="#ic-shield"/></svg><span data-i18n="warp_btn">WARP</span></button>
-        <button class="btn primary" id="btnBest"><svg class="ic"><use href="#ic-shield"/></svg><span data-i18n="best">اتصالِ خودکار به بهترین</span></button>
       </div>
     </div>
 
@@ -247,114 +434,6 @@
       <div class="tile tile-act">
         <div class="tile-h"><svg class="ic"><use href="#ic-terminal"/></svg><span data-i18n="t_act">فعالیتِ اینترنت</span></div>
         <div class="act-list" id="actList"><div class="act-empty" data-i18n="act_empty">هنوز چیزی باز نشده</div></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== My Config tab ===== -->
-  <section class="panel" id="tab-myconfig">
-    <h2><svg class="ic lg"><use href="#ic-plus"/></svg><span data-i18n="mc_title">کانفیگِ خودت</span></h2>
-    <p class="hint"><span data-i18n="mc_hint">لینکِ کانفیگ‌ها را بگذار (هر خط یکی):</span> <code>vless://</code> <code>vmess://</code> <code>trojan://</code> <code>ss://</code> <code>hysteria2://</code> <code>tuic://</code><br><span data-i18n="mc_wg">یا کلِ کانفیگِ WireGuard را پیست کن (Windscribe / Proton — با اکانتِ خودت)</span></p>
-    <textarea id="mcBox" class="textarea" rows="4" placeholder="vless://…&#10;vmess://…"></textarea>
-    <div class="row-end"><button class="btn green" id="mcAdd"><svg class="ic"><use href="#ic-plus"/></svg><span data-i18n="mc_add">افزودن کانفیگ</span></button></div>
-
-    <h3 data-i18n="mc_added">کانفیگ‌های اضافه‌شده</h3>
-    <div class="minilist" id="mcList"></div>
-
-    <h3 data-i18n="subs_title">ساب‌ها (Subscription)</h3>
-    <div class="sub-row">
-      <input class="search grow" id="subEntry" placeholder="https://…/sub" />
-      <button class="btn primary" id="subAdd"><svg class="ic"><use href="#ic-plus"/></svg><span data-i18n="sub_add">افزودن ساب</span></button>
-    </div>
-    <div class="minilist" id="subList"></div>
-
-    <h3><svg class="ic"><use href="#ic-gamepad"/></svg><span data-i18n="pa_title">کنترلِ برنامه‌ها (حالتِ TUN)</span></h3>
-    <p class="hint" data-i18n="pa_hint">برای هر برنامه بگو از تونل برود، مستقیم، یا کلاً بلاک شود. فقط در حالتِ TUN/گیم اعمال می‌شود.</p>
-    <div class="pa-bar">
-      <input class="search grow" id="paSearch" dir="ltr" placeholder="Search apps…" />
-      <button class="btn primary" id="paScan"><svg class="ic"><use href="#ic-refresh"/></svg><span data-i18n="pap_scan">اسکنِ سیستم</span></button>
-      <button class="btn" id="paGaming"><svg class="ic"><use href="#ic-gamepad"/></svg><span data-i18n="pap_gaming">پیش‌فرضِ گیمینگ</span></button>
-    </div>
-    <div class="pa-chips">
-      <button class="chip" data-f="all" data-i18n="pap_all">همه</button>
-      <button class="chip on" data-f="run" data-i18n="pap_run">در حال اجرا</button>
-      <button class="chip" data-f="mine" data-i18n="pap_mine">قاعده‌های من</button>
-    </div>
-    <div class="pa-sum" id="paSum"></div>
-    <div class="pa-list" id="paList"></div>
-    <div class="pa-more" id="paMore" style="display:none"><button class="btn mini" id="paMoreBtn"><span data-i18n="pap_more">نمایشِ بیشتر</span></button></div>
-    <div class="pa-bar" style="margin-top:8px">
-      <input class="search grow" id="paName" dir="ltr" placeholder="C:\...\app.exe" />
-      <select id="paMode">
-        <option value="p" data-i18n="pa_proxy">از تونل</option>
-        <option value="d" data-i18n="pa_direct">مستقیم</option>
-        <option value="b" data-i18n="pa_block">بلاک</option>
-      </select>
-      <button class="btn green" id="paAdd"><svg class="ic"><use href="#ic-plus"/></svg></button>
-    </div>
-  </section>
-
-  <!-- ===== Blackout tab ===== -->
-  <section class="panel" id="tab-blackout">
-    <h2><svg class="ic lg"><use href="#ic-moon"/></svg><span data-i18n="bo_title">بلک‌اوت — رله‌ی شخصی</span></h2>
-    <p class="hint" data-i18n="bo_desc">وقتی اینترنت تقریباً قطع است، رله از مسیرِ گوگل + کلادفلر تونل می‌زند. یک‌بار طبقِ مراحل بساز، بعد آن را به‌عنوانِ یک VPNِ جدا روشن کن (جدا از لیستِ سرورها).</p>
-
-    <!-- Separate relay VPN connect -->
-    <div class="relay-connect">
-      <div class="relay-info">
-        <div class="relay-state" id="relayState" data-i18n="relay_state0">رله هنوز تنظیم نشده</div>
-        <div class="relay-hint" id="relayHint" data-i18n="relay_hint0">مراحلِ پایین را انجام بده</div>
-      </div>
-      <button class="btn-relay" id="relayConnect" data-i18n="relay_connect" disabled>اتصالِ رله</button>
-    </div>
-
-    <div class="wizard" id="wizard">
-      <div class="wz">
-        <div class="wz-num">1</div>
-        <div class="wz-body">
-          <b data-i18n="wz1_t">یک کلیدِ امن بساز</b> <span data-i18n="wz1_b">— هر رشته‌ای (این رمزِ بینِ گوگل و کلادفلرِ توست):</span>
-          <input class="wz-in" id="wzKey" placeholder="MyS3cret_912xQ" />
-        </div>
-      </div>
-
-      <div class="wz">
-        <div class="wz-num">2</div>
-        <div class="wz-body">
-          <b data-i18n="wz2_t">Cloudflare Worker بساز</b> <span data-i18n="wz2_a">— برو به</span> <a class="lnk" href="https://dash.cloudflare.com">dash.cloudflare.com</a> <span data-i18n="wz2_b">→ Workers &amp; Pages → Create → Worker. یک اسم بده؛ آدرسش می‌شود مثلِ</span> <code>myrelay.username.workers.dev</code><span data-i18n="wz2_c">. آن آدرس را اینجا بگذار:</span>
-          <input class="wz-in" id="wzWorker" placeholder="myrelay.username.workers.dev" />
-          <div class="code-head"><span data-i18n="wz2_code">کدِ Worker (این را داخلِ ادیتور پیست کن → Deploy)</span><button class="btn mini" id="copyWorker"><svg class="ic"><use href="#ic-copy"/></svg><span data-i18n="copy">کپی</span></button></div>
-          <pre class="code" id="workerCode">…</pre>
-        </div>
-      </div>
-
-      <div class="wz">
-        <div class="wz-num">3</div>
-        <div class="wz-body">
-          <b data-i18n="wz3_t">Google Apps Script بساز</b> <span data-i18n="wz3_a">— برو به</span> <a class="lnk" href="https://script.google.com/home/projects/create">script.google.com</a> <span data-i18n="wz3_b">→ New project. این کدِ آماده (با کلید و آدرسِ خودت پُر شده) را کپی و پیست کن:</span>
-          <div class="code-head"><span data-i18n="wz3_code">کدِ Code.gs (آماده)</span><button class="btn mini" id="copyGas"><svg class="ic"><use href="#ic-copy"/></svg><span data-i18n="copy">کپی</span></button></div>
-          <pre class="code" id="gasCode">…</pre>
-          <span data-i18n="wz3_deploy">سپس بالا سمتِ راست Deploy → New deployment → کنارِ «Select type» چرخ‌دنده → Web app → «Who has access» = Anyone → Deploy.</span>
-          <div class="oauth-note">
-            <svg class="ic"><use href="#ic-alert"/></svg><b data-i18n="oauth_t">گوگل یک هشدار نشان می‌دهد</b> <span data-i18n="oauth_b">(چون اپِ شخصیِ خودت است، کاملاً امن است). این مراحل را دنبال کن:</span>
-            <ol>
-              <li data-i18n="oauth_1">«Authorize access» → اکانتِ جیمیلت را انتخاب کن.</li>
-              <li data-i18n="oauth_2">صفحه‌ی «Google hasn't verified this app» → پایین «Advanced» را بزن.</li>
-              <li data-i18n="oauth_3">«Go to … (unsafe)» را بزن.</li>
-              <li data-i18n="oauth_4">در آخر «Continue» / «Allow» را بزن تا اجازه بدهی.</li>
-            </ol>
-          </div>
-          <span data-i18n="wz3_id">حالا آدرسی مثلِ …/macros/s/AKfyc…/exec می‌دهد؛ قسمتِ AKfyc… را اینجا بگذار:</span>
-          <input class="wz-in" id="wzScript" placeholder="AKfyc… (Script ID)" />
-        </div>
-      </div>
-
-      <div class="wz">
-        <div class="wz-num">4</div>
-        <div class="wz-body">
-          <b data-i18n="wz4_t">ذخیره و آماده‌سازی:</b>
-          <button class="btn green" id="wzSave"><svg class="ic"><use href="#ic-save"/></svg><span data-i18n="wz4_save">ذخیره کن</span></button>
-          <div class="muted" data-i18n="wz4_note" style="margin-top:6px">بعد از ذخیره، دکمه‌ی «اتصالِ رله» بالا فعال می‌شود.</div>
-        </div>
       </div>
     </div>
   </section>

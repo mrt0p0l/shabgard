@@ -10,22 +10,31 @@ let LANG = localStorage.getItem("lang") || "en";
 const I18N = {
   fa: {
     off:"قطع", on:"متصل", brand:"شبگرد",
-    tab_servers:"سرورها", tab_myconfig:"کانفیگِ من", tab_blackout:"بلک‌اوت",
+    cfg_title:"کانفیگ‌ها و برنامه‌ها", cfg_open:"کانفیگ‌ها", pa_open:"برنامه‌ها",
+    tab_servers:"سرورها", tab_relay:"رلهٔ اضطراری", tab_aether:"Aether (WARP)",
+    cfg_note:"کانفیگِ خودت، ساب‌ها، ورود از تلگرام و قاعده‌های هر برنامه — هرکدام یک پنجرهٔ جدا، به‌جای شلوغ‌کردنِ صفحهٔ اصلی.",
+    log_copy:"کپیِ لاگ",
+    upd_unsigned:"اگر ویندوز هنگامِ نصب هشدارِ SmartScreen داد: More info → Run anyway. (نسخهٔ فعلی امضای تجاری ندارد.)",
+    fb_switch:"🔁 سرورِ قبلی از کار افتاد — خودکار روی «{n}» رفتیم",
+    cached_skip:"{n} سرور تازه است (کمتر از ۶ ساعت) — Shift+کلیک = تستِ کامل",
     connect:"اتصال", disconnect:"قطع اتصال", connecting:"در حال اتصال…", connected_lbl:"متصل", pickfirst:"اول یک سرور انتخاب کن",
     heroName0:"سروری انتخاب نشده", heroSub0:"یک سرور از لیست انتخاب کن",
     fragment:"Fragment — ضدِ DPI (دورزدنِ فیلترینگ)",
-    testAll:"تست همه", onlyWorking:"فقط کارآمد", best:"اتصالِ خودکار به بهترین", search:"جستجو…",
+    testAll:"تست همه", best:"اتصالِ خودکار به بهترین", search:"جستجو…",
     mc_title:"کانفیگِ خودت", mc_add:"افزودن کانفیگ", mc_added:"کانفیگ‌های اضافه‌شده",
     subs_title:"ساب‌ها (Subscription)", sub_add:"افزودن ساب",
     bo_title:"بلک‌اوت — رله‌ی شخصی", relay_connect:"اتصالِ رله",
-    exit_from:"خروج از:", servers_word:"سرور", relay_row:"رله (بلک‌اوت)", checking_exit:"در حال بررسیِ محلِ خروج…",
+    exit_from:"خروج از:", servers_word:"سرور", checking_exit:"در حال بررسیِ محلِ خروج…",
     route_lbl:"مسیریابی:", route_lbl2:"مسیریابی", mode_lbl2:"حالت", route_global:"همه از VPN", route_bypass:"بایپسِ ایران",
     mc_hint:"لینکِ کانفیگ‌ها را بگذار (هر خط یکی):", mc_empty:"هنوز کانفیگی اضافه نکردی", sub_empty:"ساب اضافه نشده", copy:"کپی",
+    mc_wg:"یا کلِ کانفیگِ WireGuard را پیست کن (Windscribe / Proton — با اکانتِ خودت)",
+    qr_title:"کانفیگِ روز — اسکن با موبایل",
+    qr_hint:"با دوربینِ گوشی بخوان تا سرورهای برترِ امروز به آن برسد. (اگر چند لینک است، اولین لینک در QR است — بقیه با دکمهٔ کپی)",
     bo_desc:"وقتی اینترنت تقریباً قطع است، رله از مسیرِ گوگل + کلادفلر تونل می‌زند. یک‌بار طبقِ مراحل بساز، بعد آن را به‌عنوانِ یک VPNِ جدا روشن کن (جدا از لیستِ سرورها).",
     relay_state0:"رله هنوز تنظیم نشده", relay_hint0:"مراحلِ پایین را انجام بده", relay_ready:"رله آماده است", relay_press:"برای اتصال دکمه را بزن", relay_on:"رله متصل (VPNِ جدا)", relay_disconnect:"قطعِ رله",
     wz1_t:"یک کلیدِ امن بساز", wz1_b:"— هر رشته‌ای (این رمزِ بینِ گوگل و کلادفلرِ توست):",
     wz2_t:"Cloudflare Worker بساز", wz2_a:"— برو به", wz2_b:"Workers & Pages Create Worker. یک اسم بده؛ آدرسش می‌شود مثلِ", wz2_c:". آن آدرس را اینجا بگذار:", wz2_code:"کدِ Worker (این را داخلِ ادیتور پیست کن Deploy)",
-    wz3_t:"Google Apps Script بساز", wz3_a:"— برو به", wz3_b:"New project. این کدِ آماده (با کلید و آدرسِ خودت پُر شده) را کپی و پیست کن:", wz3_code:"کدِ Code.gs (آماده)", wz3_deploy:"سپس بالا سمتِ راست Deploy New deployment کنارِ «Select type» چرخ‌دنده Web app «Who has access» = Anyone Deploy.", wz3_id:"حالا آدرسی مثلِ …/macros/s/AKfyc…/exec می‌دهد؛ قسمتِ AKfyc… را اینجا بگذار:",
+    wz3_t:"Google Apps Script بساز", wz3_a:"— برو به", wz3_b:"New project. این کدِ آماده (با کلید و آدرسِ خودت پُر شده) را کپی و پیست کن:", wz3_code:"کدِ Code.gs (آماده)", wz3_deploy:"سپس بالا سمتِ راست Deploy New deployment کنارِ «Select type» چرخ‌دنده Web app «Who has access» = Anyone Deploy.", wz3_id:"حالا آدرسی مثلِ …/macros/s/AKfyc…/exec می‌دهد؛ قسمتِ AKfyc… را اینجا بگذار:", wz3_multi:"چند اکانت: هر Script ID را در یک خطِ جدا بگذار. هر اکانتِ گوگل سهمِ جدا از محدودیتِ روزانه دارد.",
     oauth_t:"گوگل یک هشدار نشان می‌دهد", oauth_b:"(چون اپِ شخصیِ خودت است، کاملاً امن است). این مراحل را دنبال کن:", oauth_1:"«Authorize access» اکانتِ جیمیلت را انتخاب کن.", oauth_2:"صفحه‌ی «Google hasn't verified this app» پایین «Advanced» را بزن.", oauth_3:"«Go to … (unsafe)» را بزن.", oauth_4:"در آخر «Continue» / «Allow» را بزن تا اجازه بدهی.",
     wz4_t:"ذخیره و آماده‌سازی:", wz4_save:"ذخیره کن", wz4_note:"بعد از ذخیره، دکمه‌ی «اتصالِ رله» بالا فعال می‌شود.",
     please_wait:"لطفاً صبر کن…", failed:"ناموفق:", run_test_first:"اول «تست همه» را بزن", sub_added:"ساب اضافه شد", copied:"کپی شد", relay_conn_ok:"رله وصل شد", relay_conn_off:"رله قطع شد", gas_fill_first:"اول «کلید» (مرحله ۱) و «آدرسِ Worker» (مرحله ۲) را پر کن…", press_test:"«تست همه» را بزن", loading:"در حال بارگذاری…",
@@ -37,8 +46,13 @@ const I18N = {
     cancelled:"کنسل شد", cancel_hint:"برای کنسل، دکمه را دوباره بزن",
     stop_test:"توقفِ تست", test_stopped:"تست متوقف شد",
     relay_starting:"در حال بالا آوردنِ رله… (چند ثانیه؛ اولین بار گواهی هم نصب می‌شود)", relay_on_hint:"همه‌ی ترافیکِ مرورگر از رله می‌رود",
+    ae_desc:"اتصال به WARP کلادفلر با پروتکلِ MASQUE. روی همراه اول کار می‌کند (WireGuard معمولی روی همراه اول بسته است). فقط دکمه را بزن؛ خودش دروازهٔ کلادفلر را پیدا می‌کند و یک پراکسیِ محلی می‌سازد.",
+    ae_state0:"Aether آماده است", ae_hint0:"برای اتصال دکمه را بزن", ae_connect:"اتصال Aether", ae_disconnect:"قطعِ Aether",
+    ae_on:"Aether متصل است", ae_on_hint:"همه‌ی ترافیکِ مرورگر از Aether می‌رود",
+    ae_starting:"در حال پیدا کردنِ دروازهٔ کلادفلر… (چند ثانیه)", ae_conn_ok:"Aether وصل شد", ae_conn_off:"Aether قطع شد",
+    ae_note:"بارِ اول چند ثانیه طول می‌کشد (ثبت‌نام در کلادفلر و پیدا کردنِ دروازه). اینترنتِ مرورگر از این اتصال رد می‌شود.",
     matching_net:"در حال تطبیق با نتِ تو…", matched_n:"{n} کانفیگِ مناسبِ نتِ تو از {all} تا (صرفه‌جویی در دیتا)",
-    applied:"اعمال شد", not_applied:"اعمال نشد", mux_on:"Mux روشن شد — صفحه‌های پر درخواست سریع‌تر باز می‌شوند (دانلود کمی کندتر)", mux_off:"Mux خاموش شد — بهترین حالت برای دانلود و استریم", frag_no_effect:"این پروتکل خودش لایه‌ی ضدفیلتر دارد (obfs/پدینگ/دست‌دهی QUIC)؛ Fragment روی آن اثری ندارد. Fragment روی VLESS/VMess/Trojan/SS کار می‌کند.", conn_lost:"اتصال قطع شد — دوباره وصل شو", already_testing:"تست در حال اجراست…",
+    applied:"اعمال شد", not_applied:"اعمال نشد", mux_on:"Mux روشن شد — صفحه‌های پر درخواست سریع‌تر باز می‌شوند (دانلود کمی کندتر)", mux_off:"Mux خاموش شد — بهترین حالت برای دانلود و استریم", frag_no_effect:"این پروتکل خودش لایه‌ی ضدفیلتر دارد (obfs/پدینگ/دست‌دهی QUIC)؛ Fragment روی آن اثری ندارد. Fragment روی VLESS/VMess/Trojan/SS کار می‌کند.", conn_lost:"اتصال قطع شد — دوباره وصل شو",
     an_title:"تحلیلِ نت", an_hint:"می‌فهمد نتِ تو چطور فیلتر شده و چه نوع کانفیگی رویش بهتر کار می‌کند.",
     an_running:"در حال تحلیلِ نت… (چند ثانیه)", an_yes:"باز است", an_no:"بسته/محدود",
     an_udp:"عبورِ UDP", an_quic:"QUIC (پورت ۴۴۳ روی UDP)", an_sni:"فیلترینگ روی SNI",
@@ -53,15 +67,12 @@ const I18N = {
     adv_cdn_ok:"IPهای کلادفلر جواب می‌دهند کانفیگ‌های CDN/Worker روی نتت خوب کار می‌کنند.",
     bw_now:"مصرفِ لحظه‌ای", bw_cap:"ظرفیتِ خطِ تو: ↓{d} / ↑{u} مگابیت", bw_cap_none:"برای اندازه‌گیریِ ظرفیت، دکمه‌ی صاعقه را بزن",
     bw_testing:"در حال اندازه‌گیریِ سرعت…", bw_done:"سرعتِ خطِ تو: ↓{d} ↑{u} مگابیت/ثانیه", bw_need_conn:"اول وصل شو",
-    wg_via_carrier:"UDP بسته است — WireGuard از داخلِ بهترین سرور رد می‌شود…", warp_via_carrier:"UDP بسته است — WARP از داخلِ بهترین سرور رد می‌شود…",
-    warp_scanning:"در حال اسکنِ endpointهای کلادفلر… (چند ثانیه)", warp_found:"بهترین مسیر: {ep} ({ms}ms)", warp_need_server:"اول یک سرور را تست و انتخاب کن",
     mc_added_n:"کانفیگ اضافه شد", mc_none:"چیزی برای افزودن نبود", wg_bad:"کانفیگِ WireGuard خوانده نشد",
+    tg_import_title:"وارد کردن از تلگرام / متن", tg_import_hint:"متنِ یک پیامِ تلگرام (یا هر متنی که لینکِ کانفیگ دارد) را اینجا پیست کن — همهٔ لینک‌های vless/vmess/… خودکار استخراج می‌شوند.", tg_extract:"استخراج و افزودن", tg_found:"{n} لینکِ کانفیگ پیدا و افزوده شد", tg_none:"لینکِ کانفیگی پیدا نشد",
     adv_direct:"مستقیم {d}ms · از تونل {t}ms → برای این بازی مستقیم بهتر است (گیم‌مود را خاموش کن یا از «بایپسِ ایران» استفاده کن)",
     adv_tunnel:"مستقیم {d}ms · از تونل {t}ms → تونل بهتر است (ISP مسیرِ مستقیم را کند کرده)",
     adv_same:"مستقیم {d}ms · از تونل {t}ms → تقریباً یکسان",
-    gool_trying:"امتحانِ gool (WARP داخلِ WARP)…", gool_ok:"gool متصل شد (WARP دولایه)",
     exit_iran_warn:"⚠ خروجی داخلِ ایران است — فیلترشکنی نمی‌شود:",
-    warp_btn:"WARP", warp_starting:"در حال اتصال به WARP کلادفلر…", warp_ok:"WARP متصل شد (مجانی و نامحدود)",
     t_conn:"اتصال", t_lat:"تأخیر", t_srv:"سرورها", t_act:"فعالیتِ اینترنت", ms:"ms",
     up:"آپلود", down:"دانلود", act_empty:"هنوز سایتی باز نشده", act_off:"برای دیدنِ فعالیت وصل شو",
     set_apps:"اپ‌های ویندوز", uwp_fix:"بازکردنِ اپ‌های ویندوز",
@@ -77,9 +88,13 @@ const I18N = {
     upd_title:"به‌روزرسانی", upd_latest:"شبگرد {v} — به‌روز است ✅",
     upd_available:"نسخهٔ جدید {v} موجود است", upd_install:"دانلود و نصب",
     upd_downloading:"در حال دانلود… (چند دقیقه)", upd_check_fail:"بررسیِ به‌روزرسانی ناموفق (اینترنت؟)",
+    tools_title:"ابزارهای گیمینگ", tools_note:"فیکسِ دیسکورد، شتاب‌دهندهٔ دانلود، تستِ نشتِ DNS — با یک کلیک.", discord_fix:"فیکسِ دیسکورد (صدا)", dl_accel:"شتاب‌دهندهٔ دانلود", dns_test:"تستِ نشتِ DNS", data_title:"پشتیبان / بازیابی", data_note:"همهٔ تنظیمات، ساب‌ها، کانفیگ‌ها و قاعده‌های برنامه را در یک فایل ذخیره یا از آن بازیابی کن (برای انتقال به PC دیگر).", export_btn:"خروجی (Export)", import_btn:"ورودی (Import)",
     pa_title:"کنترلِ برنامه‌ها",
-    pa_hint:"برای هر برنامه بگو از تونل برود، مستقیم، یا کلاً بلاک شود. هم در TUN/گیم و هم با پراکسیِ سیستم اعمال می‌شود (در پراکسی فقط برنامه‌هایی که از پراکسیِ ویندوز پیروی می‌کنند؛ برای پوششِ کامل TUN). برنامه‌های گیمینگ/صوتی (Discord, Spotify, Steam, Rockstar, FiveM) معمولاً از پراکسیِ ویندوز پیروی نمی‌کنند → حالتِ TUN یا گیم را روشن کن. برخی بازی‌ها با anti-cheat روی TUN حساس‌اند: آن‌ها را روی «مستقیم» بگذار. نامِ پروسه را بنویس (مثلاً chrome.exe) و حالتش را انتخاب کن.",
+    pa_hint:"برای هر برنامه یک حالت انتخاب کن: از تونل، مستقیم، یا بلاک.",
     pa_proxy:"از تونل", pa_direct:"مستقیم", pa_block:"بلاک", pa_gaming_applied:"{n} برنامهٔ گیمینگ به «از تونل» تنظیم شد — برای واقعی‌شدن، حالتِ TUN/گیم را روشن کن",
+    pa_tun_ok:"حالتِ TUN روشن است — قاعده‌ها همین حالا اعمال می‌شوند.",
+    pa_tun_missing:"در پراکسیِ سیستم نمی‌شود هر برنامه را جدا کرد: ویندوز نامِ برنامه را به هسته نمی‌دهد، پس «مستقیم/بلاک» بی‌اثر است. برای اینکه مثلاً کروم از تونل و بقیه مستقیم بروند، حالت را TUN کن.",
+    pa_tun_btn:"رفتن به TUN", pa_tun_ready:"حالتِ TUN انتخاب شد — دکمهٔ اتصال را بزن",
     pap_search:"جستجوی برنامه…", pap_scan:"اسکنِ سیستم", pap_gaming:"پیش‌فرضِ گیمینگ", pap_all:"همه", pap_run:"در حال اجرا", pap_mine:"قاعده‌های من",
     pap_system:"سیستم", pap_tunnel_n:"{n} از تونل", pap_direct_n:"{n} مستقیم", pap_block_n:"{n} بلاک", pap_total:"{n} برنامه",
     pap_empty:"برای دیدنِ همهٔ برنامه‌های سیستم، «اسکنِ سیستم» را بزن", pap_none:"چیزی پیدا نشد",
@@ -88,22 +103,31 @@ const I18N = {
   },
   en: {
     off:"Off", on:"Connected", brand:"Shabgard",
-    tab_servers:"Servers", tab_myconfig:"My Config", tab_blackout:"Blackout",
+    cfg_title:"Configs & apps", cfg_open:"Configs", pa_open:"Apps",
+    tab_servers:"Servers", tab_relay:"Emergency relay", tab_aether:"Aether (WARP)",
+    cfg_note:"Your own config, subscriptions, Telegram import and per-app rules — each in its own window instead of crowding the main screen.",
+    log_copy:"Copy log",
+    upd_unsigned:"If Windows shows a SmartScreen warning during install: More info → Run anyway. (This build has no commercial signature.)",
+    fb_switch:"🔁 The previous server died — switched to “{n}” automatically",
+    cached_skip:"{n} servers are fresh (<6h old) — Shift+click for a full test",
     connect:"Connect", disconnect:"Disconnect", connecting:"Connecting…", connected_lbl:"Connected", pickfirst:"Pick a server first",
     heroName0:"No server selected", heroSub0:"Pick a server from the list",
     fragment:"Fragment — anti-DPI (bypass filtering)",
-    testAll:"Test all", onlyWorking:"Working only", best:"Auto-connect to best", search:"Search…",
+    testAll:"Test all", best:"Auto-connect to best", search:"Search…",
     mc_title:"Your config", mc_add:"Add config", mc_added:"Added configs",
     subs_title:"Subscriptions", sub_add:"Add sub",
     bo_title:"Blackout — personal relay", relay_connect:"Connect relay",
-    exit_from:"Exit from:", servers_word:"servers", relay_row:"Relay (blackout)", checking_exit:"Checking exit location…",
+    exit_from:"Exit from:", servers_word:"servers", checking_exit:"Checking exit location…",
     route_lbl:"Routing:", route_lbl2:"Routing", mode_lbl2:"Mode", route_global:"All via VPN", route_bypass:"Bypass Iran",
     mc_hint:"Paste config links (one per line):", mc_empty:"No configs added yet", sub_empty:"No subscriptions added", copy:"Copy",
+    mc_wg:"Or paste a whole WireGuard config (Windscribe / Proton — your own account)",
+    qr_title:"Config of the day — scan with your phone",
+    qr_hint:"Scan with your phone camera to load today's top servers. (With several links only the first goes into the QR — copy the rest.)",
     bo_desc:"When the internet is nearly down, the relay tunnels via Google + Cloudflare. Set it up once, then turn it on as a separate VPN (separate from the server list).",
     relay_state0:"Relay not set up yet", relay_hint0:"Do the steps below", relay_ready:"Relay is ready", relay_press:"Press the button to connect", relay_on:"Relay connected (separate VPN)", relay_disconnect:"Disconnect relay",
     wz1_t:"Make a secret key", wz1_b:"— any string (your secret between Google and Cloudflare):",
     wz2_t:"Create a Cloudflare Worker", wz2_a:"— go to", wz2_b:"Workers & Pages Create Worker. Give it a name; its address looks like", wz2_c:". Put that address here:", wz2_code:"Worker code (paste into the editor Deploy)",
-    wz3_t:"Create a Google Apps Script", wz3_a:"— go to", wz3_b:"New project. Copy & paste this ready code (filled with your key and address):", wz3_code:"Code.gs (ready)", wz3_deploy:"Then top-right Deploy New deployment gear next to Select type Web app Who has access = Anyone Deploy.", wz3_id:"It gives an address like …/macros/s/AKfyc…/exec; put the AKfyc… part here:",
+    wz3_t:"Create a Google Apps Script", wz3_a:"— go to", wz3_b:"New project. Copy & paste this ready code (filled with your key and address):", wz3_code:"Code.gs (ready)", wz3_deploy:"Then top-right Deploy New deployment gear next to Select type Web app Who has access = Anyone Deploy.", wz3_id:"It gives an address like …/macros/s/AKfyc…/exec; put the AKfyc… part here:", wz3_multi:"Multiple accounts: put each Script ID on its own line. Each Google account has its own daily quota.",
     oauth_t:"Google shows a warning", oauth_b:"(it is your own personal app, completely safe). Follow these steps:", oauth_1:"Authorize access pick your Gmail account.", oauth_2:"On the Google hasn't verified this app page click Advanced at the bottom.", oauth_3:"Click Go to … (unsafe).", oauth_4:"Finally click Continue / Allow to grant access.",
     wz4_t:"Save & prepare:", wz4_save:"Save", wz4_note:"After saving, the Connect relay button above becomes active.",
     please_wait:"Please wait…", failed:"Failed:", run_test_first:"Run Test all first", sub_added:"Subscription added", copied:"Copied", relay_conn_ok:"Relay connected", relay_conn_off:"Relay disconnected", gas_fill_first:"Fill the key (step 1) and Worker address (step 2) first…", press_test:"press Test all", loading:"Loading…",
@@ -114,8 +138,13 @@ const I18N = {
     cancelled:"Cancelled", cancel_hint:"Press the button again to cancel",
     stop_test:"Stop test", test_stopped:"Test stopped",
     relay_starting:"Bringing up the relay… (a few seconds; first run also installs the certificate)", relay_on_hint:"All browser traffic goes through the relay",
+    ae_desc:"Connect to Cloudflare WARP over MASQUE. Works on Hamrah Aval (plain WireGuard is blocked there). Just press the button; it finds a Cloudflare gateway and opens a local proxy.",
+    ae_state0:"Aether is ready", ae_hint0:"Press the button to connect", ae_connect:"Connect Aether", ae_disconnect:"Disconnect Aether",
+    ae_on:"Aether connected", ae_on_hint:"All browser traffic goes through Aether",
+    ae_starting:"Finding a Cloudflare gateway… (a few seconds)", ae_conn_ok:"Aether connected", ae_conn_off:"Aether disconnected",
+    ae_note:"The first run takes a few seconds (WARP registration and gateway scan). Browser traffic uses this connection.",
     matching_net:"Matching to your network…", matched_n:"{n} configs match your network out of {all} (saves data)",
-    applied:"applied", not_applied:"not applied", mux_on:"Mux on — request-heavy pages open faster (downloads a bit slower)", mux_off:"Mux off — best for downloads and streaming", frag_no_effect:"This protocol has its own anti-DPI layer (obfs/padding/QUIC handshake) — Fragment has no effect on it. Fragment works on VLESS/VMess/Trojan/SS.", conn_lost:"Connection lost — connect again", already_testing:"A test is already running…",
+    applied:"applied", not_applied:"not applied", mux_on:"Mux on — request-heavy pages open faster (downloads a bit slower)", mux_off:"Mux off — best for downloads and streaming", frag_no_effect:"This protocol has its own anti-DPI layer (obfs/padding/QUIC handshake) — Fragment has no effect on it. Fragment works on VLESS/VMess/Trojan/SS.", conn_lost:"Connection lost — connect again",
     an_title:"Network analysis", an_hint:"Finds out how your network is filtered and which config types work best on it.",
     an_running:"Analyzing your network… (a few seconds)", an_yes:"Open", an_no:"Blocked/limited",
     an_udp:"UDP passes", an_quic:"QUIC (UDP port 443)", an_sni:"SNI filtering",
@@ -130,15 +159,12 @@ const I18N = {
     adv_cdn_ok:"Cloudflare IPs respond CDN/Worker configs work well on your network.",
     bw_now:"Live usage", bw_cap:"Your line: ↓{d} / ↑{u} Mb/s", bw_cap_none:"Press the bolt to measure your line speed",
     bw_testing:"Measuring speed…", bw_done:"Your line: ↓{d} ↑{u} Mb/s", bw_need_conn:"Connect first",
-    wg_via_carrier:"UDP is blocked — routing WireGuard through your best server…", warp_via_carrier:"UDP is blocked — routing WARP through your best server…",
-    warp_scanning:"Scanning Cloudflare endpoints… (a few seconds)", warp_found:"Best route: {ep} ({ms}ms)", warp_need_server:"Test and pick a server first",
     mc_added_n:"config(s) added", mc_none:"Nothing to add", wg_bad:"Could not read the WireGuard config",
+    tg_import_title:"Import from Telegram / text", tg_import_hint:"Paste a Telegram message (or any text containing config links) — all vless/vmess/… links are extracted automatically.", tg_extract:"Extract & add", tg_found:"{n} config link(s) found and added", tg_none:"No config links found",
     adv_direct:"Direct {d}ms · via VPN {t}ms → direct is better for this game (turn Game mode off, or use Bypass Iran)",
     adv_tunnel:"Direct {d}ms · via VPN {t}ms → the tunnel is better (your ISP throttles the direct path)",
     adv_same:"Direct {d}ms · via VPN {t}ms → about the same",
-    gool_trying:"Trying gool (WARP-in-WARP)…", gool_ok:"gool connected (double WARP)",
     exit_iran_warn:"⚠ Exit is inside Iran — not bypassing:",
-    warp_btn:"WARP", warp_starting:"Connecting to Cloudflare WARP…", warp_ok:"WARP connected (free, unlimited)",
     t_conn:"Connection", t_lat:"Latency", t_srv:"Servers", t_act:"Internet activity", ms:"ms",
     up:"Upload", down:"Download", act_empty:"Nothing opened yet", act_off:"Connect to see activity",
     set_apps:"Windows apps", uwp_fix:"Unblock Windows apps",
@@ -154,9 +180,13 @@ const I18N = {
     upd_title:"Updates", upd_latest:"Shabgard {v} — up to date ✅",
     upd_available:"New version {v} available", upd_install:"Download & install",
     upd_downloading:"Downloading… (a few minutes)", upd_check_fail:"Update check failed (offline?)",
+    tools_title:"Gaming tools", tools_note:"Discord fix, download accelerator, DNS leak test — one click.", discord_fix:"Discord voice fix", dl_accel:"Download accelerator", dns_test:"DNS leak test", data_title:"Backup / Restore", data_note:"Save all settings, subs, configs and app rules to a file, or restore from one (move to another PC).", export_btn:"Export", import_btn:"Import",
     pa_title:"Per-app control",
-    pa_hint:"Choose whether each app goes through the tunnel, directly, or is blocked. Works in TUN/Game mode and with the system proxy (in proxy mode only apps that honour the Windows proxy; use TUN for full coverage). Gaming/voice apps (Discord, Spotify, Steam, Rockstar, FiveM) usually ignore the Windows proxy → turn on TUN or Game mode. Some games' anti-cheat is sensitive to TUN: set those to direct. Type the process name (e.g. chrome.exe) and pick a mode.",
+    pa_hint:"Pick a mode for each app: via tunnel, direct, or blocked.",
     pa_proxy:"via tunnel", pa_direct:"direct", pa_block:"block", pa_gaming_applied:"{n} gaming apps set to via-tunnel — turn on TUN/Game mode for them to actually use it",
+    pa_tun_ok:"TUN mode is on — your rules are applied right now.",
+    pa_tun_missing:"Per-app routing can't work in system-proxy mode: Windows doesn't give the core the process name, so direct/block do nothing. Switch to TUN to route e.g. Chrome direct while the rest goes through the tunnel.",
+    pa_tun_btn:"Switch to TUN", pa_tun_ready:"TUN mode selected — press Connect",
     pap_search:"Search apps…", pap_scan:"Scan system", pap_gaming:"Gaming defaults", pap_all:"All", pap_run:"Running", pap_mine:"My rules",
     pap_system:"System", pap_tunnel_n:"{n} via tunnel", pap_direct_n:"{n} direct", pap_block_n:"{n} blocked", pap_total:"{n} apps",
     pap_empty:"Press Scan system to list every app installed on this PC", pap_none:"Nothing found",
@@ -204,25 +234,13 @@ function renderThemeGrid() {
 }
 applyTheme(curTheme());
 
-const bypassNow = () => (localStorage.getItem("route") || "global") === "bypass";
+const bypassNow = () => (localStorage.getItem("route") || "bypass") === "bypass";
 // Mux پیش‌فرض خاموش است: در تستِ دانلودِ واقعی (۸MB) با Mux کندتر شد (۴٫۱۴ در برابر ۴٫۲۳ MB/s)
 const muxNow = () => localStorage.getItem("mux") === "1";
 const fragNow = () => localStorage.getItem("frag") === "1";
 // حالتِ اتصال: proxy (پیش‌فرض) / tun / game
 const connMode = () => localStorage.getItem("mode") || "proxy";
 
-// «حامل» = یک سرورِ عادیِ TCP که WireGuard/WARP از داخلش رد می‌شود.
-// روی نت‌هایی که UDP بسته است (مثلِ سامانتل) این تنها راهِ کارکردنشان است.
-function pickCarrier() {
-  const probe = netProbe();
-  // اگر UDP باز است اصلاً حامل لازم نیست
-  if (probe && probe.quic) return null;
-  const cands = S.rows.filter(r =>
-    r.link && !String(r.link).startsWith("wg://") && !String(r.link).startsWith("__") &&
-    !/^(hysteria2|hy2|tuic):/i.test(r.link) && r.ping >= 0);
-  cands.sort((a, b) => pingOrder(a) - pingOrder(b));
-  return cands.length ? cands[0].link : null;
-}
 function updateModeHint() {
   const h = $("#modeHint"); if (!h) return;
   const m = connMode();
@@ -275,11 +293,12 @@ function applyLang() {
   document.documentElement.lang = LANG;
   $$("[data-i18n]").forEach(el => { el.textContent = t(el.getAttribute("data-i18n")); });
   const set = (sel, k) => { const e = $(sel); if (e) e.textContent = t(k); };
-  set("#btnTest", "testAll"); set("#btnOnlyWorking", "onlyWorking"); set("#btnBest", "best");
+  set("#btnTest", "testAll"); set("#btnBest", "best");
+  const _cb = $("#btnCfg"); if (_cb) _cb.title = t("cfg_open");
   set("#tab-servers .switch .lbl", "fragment"); set("#routeLbl", "route_lbl2"); set("#modeLbl", "mode_lbl2");
   const rs = $("#routeSel");
   if (rs) {
-    const cur = localStorage.getItem("route") || "global";
+    const cur = localStorage.getItem("route") || "bypass";
     rs.innerHTML = `<option value="global">${esc(t("route_global"))}</option><option value="bypass">${esc(t("route_bypass"))}</option>`;
     rs.value = cur;
   }
@@ -340,7 +359,7 @@ function mock(cmd, args) {
 
 // ---------- وضعیت ----------
 // open = کشورهایی که ردیفشان باز است (مثلِ ویندسکرایب — همهٔ سرورهای آن کشور دیده می‌شود)
-const S = { sel:null, connected:false, busy:false, onlyWorking:false, rows:[], filter:"", isp:"", detectedIsp:"", ip:"", selCc:"", selBestPing:null, exitInfo:null, testLinks:null, connectedAt:null, testing:false, usage:null, act:null, rate:null, prevU:null, livePing:null, open:new Set() };
+const S = { sel:null, connected:false, busy:false, rows:[], filter:"", isp:"", detectedIsp:"", ip:"", selCc:"", selBestPing:null, exitInfo:null, testLinks:null, connectedAt:null, testing:false, usage:null, act:null, rate:null, prevU:null, livePing:null, open:new Set(), page:new Map() };
 
 // مدتِ اتصال + نشانگرِ Kill Switch (پایینِ صفحه)
 function fmtDur(ms) {
@@ -363,13 +382,25 @@ function fmtBytes(n) {
 // ══════════════════════════════════════════════════════════════════════════
 const AWAKE = () => document.visibilityState === "visible";
 const TICK = { usage: 0, act: 0, ping: 0, alive: 0 };
-const EVERY = { usage: 5000, act: 7000, ping: 20000, alive: 6000 };
+const EVERY = { usage: 8000, act: 10000, ping: 30000, alive: 10000 };
 
 async function pollTick() {
   if (!TAURI || !AWAKE()) return;
   const now = Date.now();
 
   // وضعیتِ اتصال (ارزان، محلی)
+  // failover: موتور خودش سرور را عوض کرده؟ (یک‌بار خبر بده و وضعیت را هم‌قدم کن)
+  if (now - (TICK.fb || 0) > 8000) {
+    TICK.fb = now;
+    try {
+      const fb = await call("take_failover");
+      if (fb) {
+        S.connected = true; S.exitInfo = null; S.connectedAt = S.connectedAt || Date.now();
+        status(t("fb_switch").replace("{n}", fb[0] || ""));
+        updateConnect(); renderHero();
+      }
+    } catch (e) {}
+  }
   if (now - TICK.alive >= EVERY.alive && !S.busy) {
     TICK.alive = now;
     try {
@@ -410,7 +441,7 @@ async function pollTick() {
   }
   paintTiles();
 }
-setInterval(pollTick, 2500);
+setInterval(pollTick, 4000);
 // با برگشتنِ پنجره فوراً یک‌بار تازه کن (تا کاربر داده‌ی کهنه نبیند)
 let _trimT = null;
 document.addEventListener("visibilitychange", () => {
@@ -419,6 +450,7 @@ document.addEventListener("visibilitychange", () => {
     if (_trimT) { clearTimeout(_trimT); _trimT = null; }
     TICK.usage = TICK.act = TICK.ping = TICK.alive = 0; pollTick();
   } else if (TAURI) {
+    flushPingCache();   // قبل از مخفی‌شدن، کشِ پینگ را حتماً ذخیره کن
     // ۵ ثانیه بعد از مخفی‌شدن حافظه را پس بده (اگر سریع برگشت، لغو می‌شود)
     _trimT = setTimeout(() => { call("trim_memory").catch(() => {}); _trimT = null; }, 5000);
   }
@@ -547,6 +579,7 @@ try {
   ["ping_cache", "ping_cache2", "ping_cache3", "fresh20"].forEach(k => localStorage.removeItem(k));
 } catch (e) {}
 const DEAD_FORGET_MS = 2 * 24 * 3600 * 1000;   // مردهٔ ۲ روزه → حذف
+const DEAD_RETRY_MS = 30 * 60 * 1000;          // سرورِ تازه مرده: تا ۳۰ دقیقه دوباره تست نشود
 function loadPingCache() {
   try {
     const c = JSON.parse(localStorage.getItem(PING_CACHE_KEY) || "{}");
@@ -556,14 +589,35 @@ function loadPingCache() {
     return c;
   } catch (e) { return {}; }
 }
-function savePingCache(c) { try { localStorage.setItem(PING_CACHE_KEY, JSON.stringify(c)); } catch (e) {} }
+// ذخیرهٔ debounced: تستِ دسته‌ای savePingCache را چندبار پشتِ هم صدا می‌زند؛
+// هر فراخوانیِ جدید، تایمرِ قبلی را لغو می‌کند تا فقط آخرین حالت ذخیره شود.
+let _pingSaveTimer = null, _pingSavePending = null;
+function savePingCache(c) {
+  _pingSavePending = c;
+  if (_pingSaveTimer) clearTimeout(_pingSaveTimer);
+  _pingSaveTimer = setTimeout(() => {
+    _pingSaveTimer = null;
+    const data = _pingSavePending; _pingSavePending = null;
+    try { if (data) localStorage.setItem(PING_CACHE_KEY, JSON.stringify(data)); } catch (e) {}
+  }, 400);
+}
+function flushPingCache() {
+  if (_pingSaveTimer) { clearTimeout(_pingSaveTimer); _pingSaveTimer = null; }
+  const data = _pingSavePending; _pingSavePending = null;
+  try { if (data) localStorage.setItem(PING_CACHE_KEY, JSON.stringify(data)); } catch (e) {}
+}
 // بعد از هر تستِ کامل صدا زده می‌شود — فقط لینک‌هایی که الان واقعاً تست شدند
-function updatePingCache(links, pings) {
+function updatePingCache(links, pings, jitters) {
   const c = loadPingCache(); const now = Date.now();
   links.forEach((l, i) => {
     const p = pings[i] ?? -1;
-    if (p >= 0 || c[l]) c[l] = { p, t: now };   // مردهٔ جدید هم ثبت شود تا «کهنه» شناخته شود
-    else delete c[l];                            // قبلاً نبود و حالا مرده است → ثبت
+    if (p === -2) return;                  // تست‌نشده در کش ننشیند (وگرنه «مرده» حساب می‌شود)
+    const j = (jitters && jitters[i]) || 0;
+    // ⚠️ زنده و مرده هر دو ثبت شوند. قبلاً «مردهٔ جدید» حذف می‌شد و freshFill
+    // (هر ۱۲ ثانیه) همان سرورهای تست‌شدهٔ مرده را از نو با دانلود تست می‌کرد →
+    // حلقهٔ بی‌پایانِ وصل/قطع و خوردنِ پهنای‌باند. DEAD_RETRY_MS بعداً تستِ دوباره را
+    // ممکن می‌کند و DEAD_FORGET_MS مردهٔ کهنه را کامل حذف می‌کند.
+    c[l] = { p, j, t: now };
   });
   savePingCache(c);
 }
@@ -581,7 +635,13 @@ async function applyPingCache(rows) {
   });
   out.forEach(r => {
     const e = c[r.link];
-    if (e && e.p >= 0 && r.ping == null) { r.ping = e.p; r.stale = true; }
+    if (e && e.p >= 0 && r.ping == null) {
+      r.ping = e.p;
+      r.jitter = e.j || 0;
+      // فقط نتایجِ قدیمی‌تر از ۶ ساعت «تقریبی» علامت می‌خورند؛ تستِ هوشمند به
+      // نتایجِ تازه اعتماد می‌کند و دوباره تستشان نمی‌کند.
+      r.stale = (now - e.t) > 12 * 3600 * 1000;
+    }
   });
   // زنده‌ها (تازه یا کهنه) بالای لیست گروه‌بندی می‌شوند چون groupedRows بر اساس bestPing سورت می‌کند
   if (dropped > 0) logUi(LANG==='fa'?`از کش: ${dropped} کانفیگِ مردهٔ کهنه حذف شد`:`cache: ${dropped} long-dead configs dropped`);
@@ -625,22 +685,32 @@ async function freshFill() {
   //   • TUN/گیم → هیچ تستی؛ چون ترافیکِ خودِ تست هم از تونل می‌گذرد و عدد بی‌معنی است.
   if (FRESH_BUSY || S.testing || S.busy || !S.rows.length) return;
   if (S.connected && connMode() !== "proxy") return;
+  // همیشه «سبک»: فقط پینگ، بدونِ هیچ دانلودی. قبلاً تا قبل از اتصال، ۳۰ کانفیگ
+  // با دانلودِ کاملِ سرعت تست می‌شدند (~۳۰MB در هر بار) و روی سیم‌کارت حساب داشت.
   const thin = !!S.connected;
   // تا وقتی به ۲۰ نرسیدیم سریع‌تر پر می‌کنیم؛ بعد از آن فقط گاهی (برای تازه‌سازی)
-  const gap = thin ? 20000 : (freshGet().length < FRESH_TARGET ? 6000 : 30000);
+  // وقتی وصلیم، پینگ‌ها از تونل می‌روند → فاصلهٔ بیشتر تا مصرفِ دادهٔ پس‌زمینه کم شود
+  const gap = thin ? 60000 : (freshGet().length < FRESH_TARGET ? 6000 : 30000);
   if (Date.now() - FRESH_LAST < gap) return;
   const fresh = freshGet();
   const have = new Set(fresh.map(f => f.link));
   if (have.size >= FRESH_TARGET) return;
   const cache = loadPingCache();
   // فقط کانفیگ‌هایی که هرگز تست نشده‌اند → واقعاً «تازه»
-  let cands = S.rows.filter(r => r.link !== "__relay__" && !have.has(r.link) && !cache[r.link]);
+  const nowC = Date.now();
+  let cands = S.rows.filter(r => {
+    if (r.link === "__relay__" || have.has(r.link)) return false;
+    const e = cache[r.link];
+    // زندهٔ کش‌شده لازم نیست؛ مردهٔ تازه هم ۳۰ دقیقه صبر می‌کند (جلوگیری از حلقهٔ تست)
+    if (e && (e.p >= 0 || nowC - e.t < DEAD_RETRY_MS)) return false;
+    return true;
+  });
   if (!cands.length) return;
   const ranked = await rankForMyNet(cands);
   if (ranked) cands = ranked;
   const need = FRESH_TARGET - have.size;
   // هنگامِ اتصال دستهٔ کوچک‌تر: CPU/پورتِ کمتر و بارِ کمتر روی تونل
-  const batch = cands.slice(0, Math.min(need + 5, thin ? 10 : 30)).map(r => r.link);
+  const batch = cands.slice(0, Math.min(need + 5, thin ? 5 : 30)).map(r => r.link);
   if (!batch.length) return;
   FRESH_BUSY = true; FRESH_LAST = Date.now();
   try {
@@ -648,7 +718,7 @@ async function freshFill() {
     // با قفلِ مشترک: اگر «تست همه»ی کاربر در جریان است، اصلاً شروع نکن
     const pings = await withTestLock(async () => {
       if (S.testing) return null;
-      return await call("test_all", { links: batch, pingOnly: thin });
+      return await call("test_all", { links: batch, pingOnly: true });
     });
     if (!pings) { FRESH_BUSY = false; return; }
     // اگر تستِ دیگری در جریان بود، هسته فوراً همه را -1 می‌دهد → کش را خراب نکن
@@ -661,13 +731,14 @@ async function freshFill() {
     freshSet(fresh.concat(found));
     // یک Map به‌جای find خطی برای هر لینک (۹٬۸۶۲ ردیف × ۳۰ لینک در هر دور)
     const byKey = new Map(S.rows.map(x => [x.link, x]));
-    batch.forEach((l, i) => { const r = byKey.get(l); if (r) { r.ping = pv[i]; if (!thin) r.kbps = testKbps(pings[i]); } });
+    // سرعتِ اندازه‌گیری‌نشده (۰) مقدارِ قبلی را پاک نکند
+    batch.forEach((l, i) => { const r = byKey.get(l); if (r) { r.ping = pv[i]; const kb = testKbps(pings[i]); if (kb > 0) r.kbps = kb; } });
     scheduleRender();                              // رندرِ کاملِ هم‌زمان لازم نیست
   } catch (e) {}
   FRESH_BUSY = false;
 }
 // فاصلهٔ تیک ۱۲ ثانیه؛ خودِ freshFill فاصلهٔ ۲۵ ثانیه‌ای بینِ دورها را رعایت می‌کند
-setInterval(() => { if (AWAKE()) freshFill(); }, 12000);
+setInterval(() => { if (AWAKE()) freshFill(); }, 20000);
 
 // ---------- «کانفیگِ روز» — بهترین ۵ برای اشتراک با دوستان ----------
 const DAILY_KEY = "daily5";
@@ -738,13 +809,57 @@ $("#netbar").onclick = openIspPicker;
 $("#ispClose").onclick = () => $("#ispModal").classList.remove("open");
 $("#ispModal").onclick = (e) => { if (e.target.id === "ispModal") $("#ispModal").classList.remove("open"); };
 
-// ---------- تب‌ها ----------
-$$(".tab").forEach(t => t.onclick = () => {
-  $$(".tab").forEach(x => x.classList.remove("active"));
-  $$(".panel").forEach(x => x.classList.remove("active"));
-  t.classList.add("active");
-  $("#tab-" + t.dataset.tab).classList.add("active");
-  if (t.dataset.tab === "myconfig" && !paLoaded) paLoad(false);
+// ---------- مودال‌ها ----------
+// کانفیگ/برنامه‌ها مودال‌اند؛ رله یک تبِ جداست. هر مودال با دکمهٔ ×، کلیک روی
+// پس‌زمینه یا Esc بسته می‌شود.
+const openM = (id) => { const el = $(id); if (el) el.classList.add("open"); };
+const closeM = (id) => { const el = $(id); if (el) el.classList.remove("open"); };
+function bindModal(id, closeId, onOpen) {
+  const el = $(id), c = $(closeId);
+  if (c) c.onclick = () => closeM("#" + id);
+  if (el) {
+    el.onclick = (e) => { if (e.target === el) closeM("#" + id); };
+    if (onOpen) el._onOpen = onOpen;
+  }
+}
+// از داخلِ تنظیمات باز می‌شود → تنظیمات بسته شود تا دو لایه روی هم نیفتند
+function showM(id) {
+  closeM("#setModal");
+  openM("#" + id);
+  const r = $(id); if (r && r._onOpen) r._onOpen();
+  paintRelay();
+  try { paintAether(); } catch (e) {}
+}
+bindModal("cfgModal", "#cfgClose");
+bindModal("paModal", "#paClose", () => { if (!paLoaded) paLoad(false); try { paPaintModeNote(); } catch (e) {} });
+const _on = (sel, fn) => { const b = $(sel); if (b) b.onclick = fn; };
+_on("#btnCfg", () => showM("cfgModal"));
+_on("#btnApps", () => showM("paModal"));
+_on("#btnCfgOpen", () => showM("cfgModal"));
+_on("#btnPaOpen", () => showM("paModal"));
+
+// ---------- تب‌های اصلی: سرورها ↔ رله ----------
+function switchTab(name) {
+  $$("#mainTabs .tab-btn").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  $$(".panel").forEach(p => {
+    if (p.id === "tab-servers" || p.id === "tab-relay" || p.id === "tab-aether") p.classList.toggle("active", p.id === "tab-" + name);
+  });
+  // پنلِ تازه از بالا شروع شود (وگرنه اگر روی تبِ قبلی اسکرول کرده بودی، وسطِ صفحه فرود می‌آمدی)
+  const pane = $("#tab-" + name); if (pane) pane.scrollTop = 0;
+  if (name === "relay") { try { regenRelay(); } catch (e) {} try { paintRelay(); } catch (e) {} }
+  if (name === "aether") { try { paintAether(); } catch (e) {} }
+  if (name === "servers") { try { renderList(); } catch (e) { console.error(e); } }
+}
+$$("#mainTabs .tab-btn").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+_on("#logCopy", async () => {
+  const txt = ($("#logPre") && $("#logPre").textContent) || "";
+  await copyText(txt);
+  status(t("copied"));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  ["#setModal", "#cfgModal", "#paModal", "#logModal", "#anModal", "#qrModal", "#ispModal"]
+    .forEach(id => closeM(id));
 });
 
 // ---------- لیستِ سرورها ----------
@@ -764,23 +879,32 @@ function bestWorkingPing() { return BEST_PING ?? computeBestPing(); }
 // TLS است و از ایران همیشه چندصد ms می‌شود؛ با آستانه‌ی ثابتِ ۲۰۰ هیچ‌وقت سبز نبود.
 function pingClass(p){
   if (p == null) return "";
+  if (p === -2) return "unk";            // تست‌نشده (سقفِ ۱۰ سرورِ خوب) — نه خراب
   if (p < 0) return "bad";
   const best = bestWorkingPing();
   if (p <= Math.max(600, (best ?? 400) * 1.6)) return "good";
   if (p <= Math.max(1500, (best ?? 900) * 3)) return "mid";
   return "bad";
 }
-function pingText(p){ if(p==null) return ""; if(p<0) return ""; return p+"ms"; }
+function pingText(p){ if(p==null) return ""; if(p===-2) return "—"; if(p<0) return ""; return p+"ms"; }
 // خروجیِ تست حالا [پینگ، سرعت(KB/s)] است — با عددِ سادهٔ نسخهٔ قبل هم سازگار می‌ماند
 function testPing(p){ return Array.isArray(p) ? (p[0] ?? -1) : (p ?? -1); }
 function testKbps(p){ return Array.isArray(p) ? (p[1] ?? 0) : 0; }
+// خروجیِ تست حالا [پینگ، سرعت، جیتر] است
+function testJitter(p){ return Array.isArray(p) ? (p[2] ?? 0) : 0; }
 const SLOW_KBPS = 20;   // کمتر از این = «پینگِ خوب ولی سرعتِ نزدیکِ صفر»
-// مرتب‌سازی: زندهٔ سرعت‌دار (کمترین پینگ) → زندهٔ کند → تست‌نشده → مرده
+// رتبه‌بندی: امتیاز = پینگ + جریمهٔ ناپایداری (جیتر × ۲) + جریمهٔ بی‌سرعتی.
+// قبلاً فقط پینگ بود و سرورِ لرزان (۱۲۰ms یک‌بار، ۶۰۰ms بارِ بعد) بالای لیست
+// می‌نشست؛ برای تماس/بازی این بدترین انتخاب است.
+// رتبه‌بندی: پینگ + جیتر، منهای سرعت. قبلاً سرعتِ بالای ۲۰K هیچ امتیازی نداشت و
+// سرورِ ۲۵K/۸۰ms بالای سرورِ ۶۷۰K می‌نشست — «بهترین» عملاً کندترین بود.
+// هر ۴K ≈ یک نمرهٔ پینگ، سقفِ اثر ۴۰۰ نمره (≈۱٫۶MB/s).
 function pingOrder(r){
-  if (r.ping == null) return 1e6;
+  if (r.ping == null || r.ping === -2) return 1e6;   // تست‌نشده = ناشناخته، نه مرده
   if (r.ping < 0) return 1e9;
-  if (r.kbps != null && r.kbps > 0 && r.kbps < SLOW_KBPS) return 1e5 + r.ping;
-  return r.ping;
+  const kbps = r.kbps || 0;
+  if (kbps > 0 && kbps < SLOW_KBPS) return 1e5 + r.ping;   // زنده ولی بی‌مصرف: تهٔ سالم‌ها
+  return r.ping + Math.max(0, r.jitter || 0) * 2 - Math.min(400, kbps / 4);
 }
 function kbpsText(r){ return (r.kbps && r.kbps > 0) ? Math.round(r.kbps) + "K" : ""; }
 // نامِ کوتاهِ سرور برای ردیفِ بسته — پرچمِ ایموجی و «@کانال» حذف می‌شوند
@@ -877,6 +1001,9 @@ function groupedRows(mine) {
   return arr;
 }
 
+// تعدادِ ردیفِ ساخته‌شده در هر کشورِ باز؛ بقیه با «نمایشِ بیشتر» (DOMِ سبک)
+const OPEN_PAGE = 40;
+
 function renderList() {
   const el = $("#serverList"); el.innerHTML = "";
   BEST_PING = computeBestPing();
@@ -920,7 +1047,6 @@ function renderList() {
   if (mineSet.size) {
     let mineRows = S.rows.filter(r => mineSet.has(r.link));
     if (S.filter) mineRows = mineRows.filter(r => String(r.name).toLowerCase().includes(S.filter));
-    if (S.onlyWorking) mineRows = mineRows.filter(r => r.ping != null && r.ping >= 0);
     if (mineRows.length) {
       const head = document.createElement("div");
       head.className = "grp-head";
@@ -938,17 +1064,13 @@ function renderList() {
       }
       const sep = document.createElement("div");
       sep.className = "grp-head";
-      sep.textContent = `${t("tab_servers").replace(" ", "")}`;
+      sep.textContent = t("t_srv");
       el.appendChild(sep);
     }
   }
 
   let groups = groupedRows(mineSet);
   if (S.filter) groups = groups.filter(x => ccName(x.cc).toLowerCase().includes(S.filter) || x.cc.toLowerCase().includes(S.filter));
-  // «فقط کارآمد» = فقط کشورهایی که واقعاً یک کانفیگِ زنده (پینگ ≥ 0) دارند.
-  // قبلاً فقط گروه‌های «کاملاً تست‌شده و همه‌مرده» حذف می‌شدند، پس کشورهایی که هنوز
-  // تست نشده بودند (ping=null) می‌ماندند و دکمه عملاً هیچ تغییری نمی‌داد.
-  if (S.onlyWorking) groups = groups.filter(x => x.bestPing != null && x.bestPing >= 0);
   for (const x of groups) {
     const sel = x.configs.some(c => c.link === S.sel);
     const open = S.open.has(x.cc);
@@ -972,7 +1094,7 @@ function renderList() {
                    <span class="caret">▸</span>`;
     // کلیک روی ردیفِ کشور = باز/بسته کردنِ همان کشور (مثلِ ویندسکرایب) + انتخابِ بهترین
     d.onclick = () => {
-      if (S.open.has(x.cc)) S.open.delete(x.cc); else S.open.add(x.cc);
+      if (S.open.has(x.cc)) { S.open.delete(x.cc); S.page.delete(x.cc); } else S.open.add(x.cc);
       selectCountry(x);
     };
     // دابل‌کلیک = کشور باز بماند و به بهترین وصل شو
@@ -994,27 +1116,33 @@ function renderList() {
     }
     // ── همهٔ سرورهای آن کشور: زنده‌ها اول (کمترین پینگ)، بعد تست‌نشده‌ها، آخر مرده‌ها ──
     if (open) {
+      // صفحه‌بندیِ داخلِ کشور: با ۱۳هزار کانفیگ، ساختنِ کلِ DOMِ یک کشورِ شلوغ
+      // رابط را کند می‌کرد. ۴۰ ردیف اول کافی است؛ بقیه با یک کلیک.
       const sorted = x.configs.slice().sort((a, b) => pingOrder(a) - pingOrder(b));
-      for (const r of sorted) {
+      const shownN = Math.min(sorted.length, S.page.get(x.cc) || OPEN_PAGE);
+      for (let k = 0; k < shownN; k++) {
+        const r = sorted[k];
         const sub = document.createElement("div");
-        sub.className = "srv-sub" + (r.link === S.sel ? " sel" : "") + (r.ping != null && r.ping < 0 ? " dead" : "");
-        const _subIdx = sorted.indexOf(r) + 1;
-        const _subLabel = ccName(x.cc) + " " + _subIdx;
+        sub.className = "srv-sub" + (r.link === S.sel ? " sel" : "") + (r.ping != null && r.ping < 0 && r.ping !== -2 ? " dead" : "");
+        const _subLabel = ccName(x.cc) + " " + (k + 1);
+        const jit = (r.jitter && r.jitter > 0)
+          ? ` <i class="jit" title="${LANG==='fa'?'ناپایداری (جیتر)':'jitter'}">±${r.jitter}</i>` : "";
         sub.innerHTML = `<span class="ping ${pingClass(r.ping)}">${stalePingText(r)}</span>
-                         <span class="kbps">${kbpsText(r)}</span>
+                         <span class="kbps">${kbpsText(r)}${jit}</span>
                          <span class="srv-name" title="${esc(r.name)}">${esc(_subLabel)}</span>`;
         sub.onclick = (e) => { e.stopPropagation(); selectServer(r.link); };
         sub.ondblclick = (e) => { e.stopPropagation(); selectServer(r.link); toggleConnect(); };
         box.appendChild(sub);
       }
+      if (sorted.length > shownN) {
+        const more = document.createElement("div");
+        more.className = "srv-sub more-row";
+        more.textContent = `${LANG === 'fa' ? 'نمایشِ بیشتر' : 'Show more'} (${sorted.length - shownN})`;
+        more.onclick = (e) => { e.stopPropagation(); S.page.set(x.cc, shownN + OPEN_PAGE); renderList(); };
+        box.appendChild(more);
+      }
     }
     el.appendChild(box);
-  }
-  if (!groups.length && S.onlyWorking) {
-    const m = document.createElement("div");
-    m.className = "act-empty";
-    m.textContent = LANG === "fa" ? "هنوز سرورِ کارآمدی پیدا نشده — «تست همه» را بزن" : "No working servers yet — run Test all";
-    el.appendChild(m);
   }
   $("#serverCount").textContent = `${groups.length} ${LANG === 'fa' ? 'کشور' : 'countries'}`;
 }
@@ -1036,25 +1164,28 @@ function selectServer(link) {
 // اتصالِ واقعی با رعایتِ حالت (پراکسی / TUN / گیم). قبلاً Fragment و Routing
 // مستقیم connect صدا می‌زدند و کاربر را بی‌خبر از TUN می‌انداختند بیرون.
 async function doConnect(link) {
+  // Aether لینکِ کانفیگ نیست؛ تونلِ WARP روی MASQUE است
+  if (link === "__aether__") { status(t("ae_starting")); await call("connect_aether"); return; }
   const mode = connMode();
-  // قاعده‌های per-app در هر سه حالت فرستاده می‌شوند (TUN، گیم، پراکسیِ سیستم)
-  let apps = [];
-  try { apps = JSON.parse(localStorage.getItem("pa_rules") || "[]"); } catch (e) {}
+  // قاعده‌های per-app فقط در TUN/گیم واقعاً اعمال می‌شوند (در پراکسیِ سیستم هسته
+  // نامِ برنامه را نمی‌بیند) — پس آنجا فرستاده هم نمی‌شوند.
   if (mode === "tun" || mode === "game") {
+    let apps = [];
+    try { apps = JSON.parse(localStorage.getItem("pa_rules") || "[]"); } catch (e) {}
     status(t(mode === "game" ? "game_starting" : "tun_starting"));
     await call("connect_tun", { link, game: mode === "game", bypass: bypassNow(),
       boost: mode === "game", gameExe: localStorage.getItem("game_exe") || "", apps,
       fragment: fragNow(), mux: muxNow() });
     status(t(mode === "game" ? "game_connected" : "tun_connected"));
   } else {
-    await call("connect", { link, fragment: fragNow(), bypass: bypassNow(), mux: muxNow(), apps });
+    await call("connect", { link, fragment: fragNow(), bypass: bypassNow(), mux: muxNow() });
     status(t("connected_lbl"));
   }
 }
 
 // وصل‌شدنِ دوباره با تنظیماتِ جدید (تعویضِ Fragment یا Routing وسطِ اتصال)
 async function reconnectCurrent() {
-  // رله/WARP/gool لینکِ کانفیگ نیستند؛ connect با آن‌ها خطا می‌دهد
+  // رله لینکِ کانفیگ نیست؛ connect با آن خطا می‌دهد
   if (!S.connected || !S.sel || String(S.sel).startsWith("__")) return;
   S.busy = true; updateConnect(); renderHero();
   try {
@@ -1082,6 +1213,7 @@ function updateConnect() {
   $("#badgeText").textContent = S.connected ? t("on") : t("off");
   // دکمهٔ رله هم همیشه با واقعیت هم‌قدم باشد (تعریفش پایین‌تر است ولی hoist می‌شود)
   try { paintRelay(); } catch (e) {}
+  try { paintAether(); } catch (e) {}
   refreshOpts();   // Fragment/Mux واقعاً اعمال شدند یا نه (از خودِ موتور می‌پرسد)
 }
 
@@ -1242,7 +1374,7 @@ async function rankForMyNet(rows) {
   return out;
 }
 
-$("#btnTest").onclick = async () => {
+$("#btnTest").onclick = async (e) => {
   // وسطِ کار همین دکمه «توقف» می‌شود
   if (S.testing) {
     S.testCancel = true;
@@ -1252,6 +1384,21 @@ $("#btnTest").onclick = async () => {
   }
   const all = S.rows.filter(r => r.link !== "__relay__");
   if (!all.length) { status(LANG==='fa'?"سروری برای تست نیست":"No servers"); return; }
+  // ── تستِ هوشمند ── سروری که کمتر از ۱۲ ساعت پیش سالم اندازه‌گیری شده
+  // دوباره تست نمی‌شود (صرفه‌جویی در دیتا و زمان). Shift+کلیک = تستِ کامل.
+  const force = !!(e && e.shiftKey);
+  const c0 = loadPingCache();
+  const skip = new Set();
+  if (!force) {
+    const now0 = Date.now();
+    for (const r of all) {
+      const c = c0[r.link];
+      if (c && c.p >= 0 && now0 - c.t < 12 * 3600 * 1000) {
+        r.ping = c.p; r.kbps = c.k || 0; r.jitter = c.j || 0; r.stale = false;
+        skip.add(r.link);
+      }
+    }
+  }
   // اگر هسته‌ها نصب نشده باشند، همهٔ تست‌ها بی‌صدا -1 می‌شوند و کاربر فکر می‌کند
   // «هیچ سروری کار نمی‌کند» (روی سیستمِ دوستان همین اتفاق افتاده بود).
   try {
@@ -1273,10 +1420,16 @@ $("#btnTest").onclick = async () => {
     }
   } catch (e) {}
   S.testing = true; S.testCancel = false; $("#btnTest").textContent = t("stop_test");
+  const todo = all.filter(r => !skip.has(r.link));
+  if (!todo.length) {
+    S.testing = false; $("#btnTest").textContent = t("testAll");
+    status(t("cached_skip").replace("{n}", String(all.length)));
+    renderList(); return;
+  }
   status(t("matching_net"));
-  const ranked = await rankForMyNet(all);
-  const list = ranked || all;
-  if (ranked) status(t("matched_n").replace("{n}", ranked.length).replace("{all}", all.length));
+  const ranked = await rankForMyNet(todo);
+  const list = ranked || todo;
+  if (ranked) status(t("matched_n").replace("{n}", ranked.length).replace("{all}", todo.length));
   // دسته‌های ۹۰تایی: اگر دسته‌ای هیچ سرورِ زنده‌ای نداشت، دستهٔ بعدی تست می‌شود
   // و همین‌طور ادامه می‌دهد تا اولین سرورِ دارای پینگ پیدا شود (یا لیست تمام شود).
   const BATCH = 90;
@@ -1308,15 +1461,16 @@ $("#btnTest").onclick = async () => {
       }
       if (S.testCancel) { cancelled = true; break; }
       // اگر eventی جا ماند، نتیجهٔ نهایی را از خروجیِ فرمان بگیر
-      cfgs.forEach((r, i) => { const p = pings[i]; if (r.ping == null) r.ping = testPing(p); r.kbps = testKbps(p); });
+      cfgs.forEach((r, i) => { const p = pings[i]; if (r.ping == null) r.ping = testPing(p); r.kbps = testKbps(p); r.jitter = testJitter(p); });
       cfgs.forEach(r => tested.add(r.link));
       // کش فقط با نتیجهٔ کاملِ هر دسته به‌روز شود
-      updatePingCache(S.testLinks, pings.map(testPing));
+      updatePingCache(S.testLinks, pings.map(testPing), pings.map(testJitter));
       rememberWorking(cfgs.filter(r => r.ping >= 0).map(r => r.link));
       try { localStorage.setItem("last_test_at", String(Date.now())); } catch (e) {}
       renderList();
       const alive = cfgs.filter(r => r.ping != null && r.ping >= 0).length;
-      if (alive > 0) break;                     // اولین دستهٔ دارای سرورِ زنده → تمام
+      const stoppedEarly = pings.some(p => testPing(p) === -2);   // موتور به سقفِ سرورِ خوب/بودجه رسید
+      if (alive === 0 || stoppedEarly) break;   // batchِ مرده یا موتور متوقف شد → تمام
     }
     });
   } finally {
@@ -1326,9 +1480,10 @@ $("#btnTest").onclick = async () => {
   if (!cancelled) { updateDaily5(testedRows); }
   renderList(); if (S.sel) selectServer(S.sel);
   const ok = testedRows.filter(r => r.ping != null && r.ping >= 0).length;
+  const skippedTxt = skip.size ? (LANG==='fa' ? ` · ${skip.size} از کش (تازه)` : ` · ${skip.size} from cache (fresh)`) : "";
   status(cancelled ? t("test_stopped")
-    : (LANG==='fa' ? `تست تمام شد — ${ok} سرورِ کارآمد از ${testedRows.length} تست‌شده (${batchNo} دسته)`
-                   : `Done — ${ok} working out of ${testedRows.length} tested (${batchNo} batches)`));
+    : (LANG==='fa' ? `تست تمام شد — ${ok} سرورِ کارآمد از ${testedRows.length} تست‌شده (${batchNo} دسته)${skippedTxt}`
+                   : `Done — ${ok} working out of ${testedRows.length} tested (${batchNo} batches)${skippedTxt}`));
 };
 $("#btnRefresh").onclick = () => loadServers();
 
@@ -1441,8 +1596,34 @@ function paEntries() {
   return out;
 }
 
+// per-app فقط در TUN/گیم واقعاً اعمال می‌شود. در پراکسیِ سیستم صادقانه بگو و
+// یک‌کلیک راهِ درست را بده — قبلاً قاعده‌ها بی‌صدا بی‌اثر بودند و کاربر فکر
+// می‌کرد «کروم مستقیم شده»، در حالی که هیچ چیز عوض نشده بود.
+function paPaintModeNote() {
+  const el = $("#paModeNote"); if (!el) return;
+  const m = connMode();
+  if (m === "tun" || m === "game") {
+    el.className = "pa-mode-note ok";
+    el.innerHTML = `<svg class="ic"><use href="#ic-check"/></svg><span>${esc(t("pa_tun_ok"))}</span>`;
+    return;
+  }
+  el.className = "pa-mode-note warn";
+  el.innerHTML = `<svg class="ic"><use href="#ic-alert"/></svg><span>${esc(t("pa_tun_missing"))}</span>` +
+                 `<button class="btn mini" id="paToTun">${esc(t("pa_tun_btn"))}</button>`;
+  const b = $("#paToTun");
+  if (b) b.onclick = async () => {
+    try { localStorage.setItem("mode", "tun"); } catch (e) {}
+    const ms = $("#modeSel"); if (ms) ms.value = "tun";
+    updateModeHint();
+    closeM("#paModal");
+    if (S.connected && S.sel && !String(S.sel).startsWith("__")) await reconnectCurrent();
+    else status(t("pa_tun_ready"));
+  };
+}
+
 function renderPa() {
   const list = $("#paList"); if (!list) return;
+  try { paPaintModeNote(); } catch (e) {}
   const search = $("#paSearch");
   if (search) search.placeholder = t("pap_search");
   const q = ((search && search.value) || "").trim().toLowerCase();
@@ -1584,10 +1765,10 @@ if (paAddBtn) paAddBtn.onclick = () => {
 renderPa();
 
 // ---------- آپدیتِ خودکار از GitHub Releases ----------
-const APP_VERSION = "1.0.0";
+let APP_VERSION = "1.40.0";
 let pendingVersion = null;
 async function checkAppUpdate() {
-  const note = $("#updNote"), btn = $("#btnUpdate");
+  const note = $("#updNote"), btn = $("#btnUpdate"), banner = $("#updBanner"), bannerText = $("#updBannerText"), bannerBtn = $("#updBannerBtn");
   if (!note) return;
   try {
     const v = await call("check_update");
@@ -1595,11 +1776,82 @@ async function checkAppUpdate() {
       pendingVersion = v;
       note.textContent = t("upd_available").replace("{v}", v);
       btn.style.display = "";
+      if (banner) {
+        banner.style.display = "";
+        bannerText.textContent = t("upd_available").replace("{v}", v);
+        banner.classList.remove("installing");
+        const prog = banner.querySelector("#updProgress");
+        if (prog) prog.style.display = "none";
+        if (bannerBtn) bannerBtn.style.display = "";
+        if (bannerBtn) {
+          bannerBtn.onclick = async () => {
+            // حالت دانلود: بنر می‌ماند، به نوار پیشرفت تبدیل می‌شود
+            banner.classList.add("downloading");
+            bannerBtn.style.display = "none";
+            bannerText.textContent = "در حال دانلود…";
+            const prog = banner.querySelector("#updProgress");
+            const barFill = banner.querySelector("#updProgressBar");
+            const progTxt = banner.querySelector("#updProgressTxt");
+            if (prog) prog.style.display = "flex";
+            if (barFill) { barFill.style.width = "0%"; }
+            if (progTxt) progTxt.textContent = "0%";
+            status(t("upd_downloading"));
+            const fmtMB = (b) => (b / 1e6).toFixed(1) + " MB";
+            if (TAURI && window.__TAURI__.event) {
+              window.__TAURI__.event.listen("update_progress", (e) => {
+                const data = e.payload || {};
+                const stage = data.stage || "";
+                const percent = data.percent ?? 0;
+                const downloaded = data.downloaded ?? 0;
+                const total = data.total ?? null;
+                if (stage === "download") {
+                  const bf = banner.querySelector("#updProgressBar");
+                  const pt = banner.querySelector("#updProgressTxt");
+                  if (bf) bf.style.width = Math.min(percent, 100) + "%";
+                  if (pt) pt.textContent = total != null
+                    ? Math.round(percent) + "% (" + fmtMB(downloaded) + " / " + fmtMB(total) + ")"
+                    : Math.round(percent) + "%";
+                } else if (stage === "install") {
+                  banner.classList.add("installing");
+                  bannerText.textContent = "در حال نصب…";
+                  const pt = banner.querySelector("#updProgressTxt");
+                  if (pt) pt.textContent = "100%";
+                  const bf = banner.querySelector("#updProgressBar");
+                  if (bf) { bf.style.transition = ""; bf.style.width = "100%"; }
+                }
+              });
+            }
+            try {
+              await call("install_update");
+            } catch (err) {
+              status(t("failed") + " " + err);
+              banner.classList.remove("installing", "downloading");
+              bannerText.textContent = t("upd_available").replace("{v}", pendingVersion || "");
+              if (bannerBtn) bannerBtn.style.display = "";
+              const prog = banner.querySelector("#updProgress");
+              if (prog) prog.style.display = "none";
+            }
+          };
+        }
+      }
+      try {
+        const notes = await call("update_notes");
+        if (notes && notes.trim()) {
+          const pre = document.createElement("pre");
+          pre.className = "upd-notes";
+          pre.style.cssText = "margin-top:8px;max-height:160px;overflow:auto;font-size:12px;white-space:pre-wrap;background:rgba(255,255,255,.04);padding:8px;border-radius:8px";
+          pre.textContent = notes.trim().slice(0, 2000);
+          const old = note.parentElement.querySelector(".upd-notes");
+          if (old) old.remove();
+          note.parentElement.appendChild(pre);
+        }
+      } catch (err) {}
     } else {
       note.textContent = t("upd_latest").replace("{v}", APP_VERSION);
       btn.style.display = "none";
+      if (banner) banner.style.display = "none";
     }
-  } catch (e) {
+  } catch (err) {
     note.textContent = t("upd_check_fail");
   }
 }
@@ -1607,10 +1859,107 @@ const updBtn = $("#btnUpdate");
 if (updBtn) updBtn.onclick = async () => {
   updBtn.disabled = true; status(t("upd_downloading"));
   try {
-    await call("install_update");   // دانلود + اجرا + خروجِ اپ
+    await call("install_update");
   } catch (e) { status(t("failed") + " " + e); }
   updBtn.disabled = false;
 };
+
+// ── ابزارهای گیمینگ ──
+const btnDiscordFix = $("#btnDiscordFix");
+if (btnDiscordFix) btnDiscordFix.onclick = () => {
+  // تماس/اسکرین‌شیرِ دیسکورد روی UDP است و در پراکسیِ سیستم کار نمی‌کند → TUN.
+  // همهٔ نسخه‌های دیسکورد (stable/PTB/Canary) را «از تونل» می‌گذاریم تا چت، ویس با
+  // هر ریجن، اسکرین‌شیر و گیف‌ها یک‌جا درست شوند. قاعده‌ها یک‌جا نوشته می‌شوند چون
+  // paSet وسطِ هر تغییر وصل را ری‌استارت می‌کند (۴ بار قطع/وصل).
+  const discordExes = ["Discord.exe", "DiscordPTB.exe", "DiscordCanary.exe", "DiscordDevelopment.exe"];
+  try { localStorage.setItem("mode", "tun"); } catch (e) {}
+  const ms = $("#modeSel"); if (ms) ms.value = "tun";
+  try { updateModeHint(); } catch (e) {}
+  try { paPaintModeNote(); } catch (e) {}
+  for (const exe of discordExes) {
+    const found = (typeof PA_APPS !== "undefined" ? PA_APPS : [])
+      .find(a => (a.exe || "").toLowerCase() === exe.toLowerCase());
+    const app = found || { name: exe.replace(/\.exe$/i, ""), exe: exe, path: "" };
+    const path = (app.path || "").toLowerCase(), ex = (app.exe || "").toLowerCase();
+    paRules = paRules.filter(r => {
+      const p = paSplit(r); if (!p) return true;
+      const v = p.val.trim().toLowerCase();
+      return !((p.kind === "p" && path && v === path) || (p.kind === "n" && v === ex));
+    });
+    const val = (app.path || app.exe || "").trim();
+    if (val) paRules.push(val + ":p:" + (app.path ? "p" : "n"));
+  }
+  paSave(); renderPa();
+  if (S.connected && S.sel && !String(S.sel).startsWith("__")) {
+    reconnectCurrent().catch(e => { try { status(t("failed") + " " + e); } catch (_) {} });
+  } else {
+    status(LANG === "fa" ? "✅ دیسکورد روی TUN تنظیم شد — چت، ویس، اسکرین‌شیر و گیف‌ها؛ حالا وصل شو"
+                         : "✅ Discord set to TUN — chat, voice, screen share, GIFs; connect now");
+  }
+};
+
+const btnDlAccel = $("#btnDlAccel");
+if (btnDlAccel) btnDlAccel.onclick = () => {
+  // شتاب‌دهندهٔ دانلود: اپ‌های دانلود را مستقیم (bypass) می‌گذارد تا از CDN با سرعتِ کامل بگیرند
+  const dlApps = ["steam.exe", "steamwebhelper.exe", "EpicGamesLauncher.exe", "Origin.exe", "EADesktop.exe", "Battle.net.exe", "GalaxyClient.exe"];
+  let n = 0;
+  for (const exe of dlApps) {
+    const app = { name: exe.replace(/\.exe$/i, ""), exe: exe, path: "" };
+    if (typeof paSet === "function") { try { paSet(app, "d"); n++; } catch (e) {} }
+  }
+  try { localStorage.setItem("mux", "0"); } catch (e) {}   // Mux دانلود را کند می‌کند
+  status((LANG === "fa" ? "✅ {n} اپِ دانلود روی «مستقیم» تنظیم شد — Mux خاموش" : "✅ {n} download apps set to direct — Mux off").replace("{n}", n));
+};
+
+const btnDnsTest = $("#btnDnsTest");
+if (btnDnsTest) btnDnsTest.onclick = async () => {
+  status(LANG === "fa" ? "در حال تستِ DNS…" : "Testing DNS…");
+  try {
+    const r = await fetch("https://1.1.1.1/cdn-cgi/trace");
+    const txt = await r.text();
+    const ip = (txt.match(/ip=([^\n]+)/) || [])[1] || "?";
+    const loc = (txt.match(/loc=([^\n]+)/) || [])[1] || "?";
+    status((LANG === "fa" ? "DNS: {ip} ({loc}) — DoH 1.1.1.1 فعال" : "DNS: {ip} ({loc}) — DoH 1.1.1.1 active").replace("{ip}", ip).replace("{loc}", loc));
+    try { await call("open_url", { url: "https://dnsleaktest.com" }); } catch (e) {}
+  } catch (e) {
+    status(t("failed") + " " + e);
+  }
+};
+
+// ── پشتیبان / بازیابی ──
+const btnExport = $("#btnExport");
+if (btnExport) btnExport.onclick = () => {
+  try {
+    const data = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      data[k] = localStorage.getItem(k);
+    }
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "shabgard-backup.json";
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+    status(LANG === "fa" ? "✅ پشتیبان ذخیره شد" : "✅ Backup saved");
+  } catch (e) { status(t("failed") + " " + e); }
+};
+const btnImport = $("#btnImport");
+const importFile = $("#importFile");
+if (btnImport && importFile) {
+  btnImport.onclick = () => importFile.click();
+  importFile.onchange = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    try {
+      const txt = await f.text();
+      const data = JSON.parse(txt);
+      Object.keys(data).forEach(k => { try { localStorage.setItem(k, data[k]); } catch (_) {} });
+      status(LANG === "fa" ? "✅ بازیابی شد — صفحه را تازه کن" : "✅ Restored — reload the page");
+    } catch (err) { status(t("failed") + " " + err); }
+    importFile.value = "";
+  };
+}
 // چک وقتی مودال تنظیمات باز می‌شود
 const setBtn2 = $("#setBtn");
 if (setBtn2) setBtn2.addEventListener("click", () => { setTimeout(checkAppUpdate, 400); });
@@ -1680,63 +2029,9 @@ window.addEventListener("focus", async () => {
   } catch (e) { /* اجازهٔ کلپ‌بورد نیست — مهم نیست */ }
 });
 
-// Cloudflare WARP — مجانی، نامحدود، بدونِ اکانت. اولین بار ثبت‌نام می‌کند.
-$("#btnWarp").onclick = async () => {
-  if (S.busy) return;
-  S.busy = true; updateConnect(); status(t("warp_starting"));
-  const finish = (ok) => {
-    if (ok) {
-      S.connected = true; S.connectedAt = Date.now(); S.sel = "__warp__";
-      S.selCc = ""; S.exitInfo = null; S.livePing = null;
-      call("exit_info").then(i => { if (S.connected && i && i.country) { S.exitInfo = i; renderHero(); } }).catch(()=>{});
-    } else { S.connected = false; S.connectedAt = null; }
-    S.busy = false; updateConnect(); renderHero();
-  };
-  // اگر تحلیلِ نت گفته QUIC/UDP بسته است، WARPِ مستقیم و اسکنِ endpoint (که هر دو UDP
-  // هستند) بی‌فایده‌اند: قبلاً اسکنِ ۲۴ endpoint تا چند دقیقه طول می‌کشید و آخرش هم
-  // هیچ‌وقت جواب نمی‌داد. در این حالت مستقیم به «حاملِ سرور» می‌رویم (~۲ ثانیه).
-  const probe = netProbe();
-  const udpBlocked = !!(probe && probe.quic === false);
-  if (!udpBlocked) {
-    try {
-      // ۱) اول مستقیم (سریع‌ترین حالت)
-      await call("connect_warp", { carrier: null });
-      status(t("warp_ok")); finish(true); return;
-    } catch (e) { /* endpointِ پیش‌فرض بسته است */ }
-    try {
-      // ۲) اسکنِ endpointهای کلادفلر — همان ترفندی که WARP را در ایران باز می‌کند
-      status(t("warp_scanning"));
-      const r = await call("warp_scan", { count: 24 });
-      const [ep, ms] = String(r).split("|");
-      status(t("warp_found").replace("{ep}", ep).replace("{ms}", ms));
-      await call("connect_warp", { carrier: null });
-      status(t("warp_ok")); finish(true); return;
-    } catch (e) { /* هیچ endpointی باز نبود */ }
-  }
-  try {
-    // ۳) WARP از داخلِ یکی از سرورهای خودت (سریع‌تر از gool)
-    const carrier = pickCarrier();
-    if (!carrier) throw new Error("no carrier");
-    status(t("warp_via_carrier"));
-    await call("connect_warp", { carrier });
-    status(t("warp_ok")); finish(true); return;
-  } catch (e) { /* حامل هم نشد */ }
-  try {
-    // ۴) آخرین راه: gool — کندترین است چون دو لایه تونل دارد
-    status(t("gool_trying"));
-    await call("connect_gool");
-    status(t("gool_ok")); finish(true);
-  } catch (e) {
-    status(t("failed") + " " + e); finish(false);
-  }
-};
 $("#btnBest").onclick = () => {
   const best = S.rows.filter(r=>r.link!=="__relay__"&&r.ping>=0).sort((a,b)=>pingOrder(a)-pingOrder(b))[0];
   if(best){ selectServer(best.link); toggleConnect(); } else status(t("run_test_first"));
-};
-$("#btnOnlyWorking").onclick = (e) => {
-  S.onlyWorking = !S.onlyWorking;
-  e.target.classList.toggle("on", S.onlyWorking); renderList();
 };
 $("#search").oninput = (e) => { S.filter = e.target.value.trim().toLowerCase(); renderList(); };
 
@@ -1750,9 +2045,14 @@ $("#swFragment").onchange = async e => {
   try { localStorage.setItem("frag", e.target.checked ? "1" : "0"); } catch (_) {}
   // Fragment به هسته‌ی xray نیاز دارد. در حالتِ TUN هم اگر پروتکل TCP باشد،
   // اپ خودش یک xrayِ سبک جلوی sing-box می‌گذارد (زنجیره) و Fragment کار می‌کند.
-  const unsupported = /^(hysteria2|hy2|tuic|wg|anytls):\/\//i.test(String(S.sel || ""));
-  if (e.target.checked && unsupported) status(t("frag_no_effect"));
-  else status(e.target.checked ? t("frag_on") : t("frag_off"));
+  const sel = String(S.sel || "");
+  const unsupported = /^(hysteria2|hy2|tuic|wg|anytls):\/\//i.test(sel)
+    || /[?&]type=(kcp|mkcp|quic)\b/i.test(sel);
+  if (e.target.checked && unsupported) {
+    status(t("frag_no_effect"));
+    return;   // چیزی که اثر ندارد، اتصالِ سالم را قطع نمی‌کند (فقط تنظیم ذخیره شد)
+  }
+  status(e.target.checked ? t("frag_on") : t("frag_off"));
   if (S.connected && S.sel) await reconnectCurrent();   // با رعایتِ حالت
 };
 
@@ -1776,6 +2076,23 @@ $("#mcAdd").onclick = () => {
   links.forEach(x => { if (!manual.includes(x)) { manual.push(x); added++; } });
   $("#mcBox").value = ""; saveMine(); renderMini();
   status(added ? (added + " " + t("mc_added_n")) : t("mc_none"));
+};
+const tgExtractBtn = $("#tgExtract");
+if (tgExtractBtn) tgExtractBtn.onclick = () => {
+  const raw = ($("#tgBox") && $("#tgBox").value) || "";
+  const re = /((?:vless|vmess|trojan|ss|hysteria2|hy2|tuic|wg):\/\/[^\s<>"]+)/gi;
+  const links = [];
+  let m;
+  while ((m = re.exec(raw)) !== null) links.push(m[1]);
+  // WireGuard block
+  if (/\[Interface\]/i.test(raw) && /\[Peer\]/i.test(raw)) {
+    try { links.push("wg://" + btoa(unescape(encodeURIComponent(raw.trim())))); } catch (e) {}
+  }
+  let added = 0;
+  links.forEach(x => { if (!manual.includes(x)) { manual.push(x); added++; } });
+  if ($("#tgBox")) $("#tgBox").value = "";
+  saveMine(); renderMini();
+  status(added ? t("tg_found").replace("{n}", added) : t("tg_none"));
 };
 $("#subAdd").onclick = () => {
   const u = $("#subEntry").value.trim(); if(u&&!subs.includes(u)){subs.push(u);$("#subEntry").value="";saveMine();renderMini();status(t("sub_added"));}
@@ -1838,10 +2155,19 @@ function relayReady(cfg) {
   $("#relayState").textContent = t("relay_ready"); $("#relayHint").textContent = t("relay_press");
   $("#relayHint").textContent = t("relay_press");
 }
+// چند اکانت: هر خط (یا کاما) یک Script ID؛ تکراری‌ها یکی می‌شوند.
+function parseScriptIds(v) {
+  const out = [];
+  String(v || "").split(/[\s,;]+/).forEach(s => {
+    s = s.trim();
+    if (s && /^[A-Za-z0-9_-]+$/.test(s) && !out.includes(s)) out.push(s);
+  });
+  return out;
+}
 $("#wzSave").onclick = () => {
-  const key = $("#wzKey").value.trim(), wk = normWorker($("#wzWorker").value), sid = $("#wzScript").value.trim();
-  if (!key || !sid) { status(t("need_key_sid")); return; }
-  const cfg = { auth_key:key, worker:wk, script_ids:[sid] };
+  const key = $("#wzKey").value.trim(), wk = normWorker($("#wzWorker").value), sids = parseScriptIds($("#wzScript").value);
+  if (!key || !sids.length) { status(t("need_key_sid")); return; }
+  const cfg = { auth_key:key, worker:wk, script_ids:sids };
   localStorage.setItem("relayCfg", JSON.stringify(cfg));
   relayReady(cfg);
   status(t("relay_saved"));
@@ -1895,9 +2221,46 @@ try {
   const s = localStorage.getItem("relayCfg");
   if (s) { const c = JSON.parse(s);
     $("#wzKey").value = c.auth_key||""; $("#wzWorker").value = c.worker||"";
-    $("#wzScript").value = (c.script_ids||[])[0]||""; relayReady(c); }
+    $("#wzScript").value = (c.script_ids||[]).join("\n"); relayReady(c); }
 } catch(e){}
 loadRelayTemplates();
+
+// ---------- تبِ Aether (WARP روی MASQUE) ----------
+function aetherIsOn() { return S.connected && S.sel === "__aether__"; }
+function paintAether() {
+  const b = $("#aetherConnect");
+  if (!b) return;
+  const on = aetherIsOn();
+  b.classList.toggle("on", on);
+  b.textContent = on ? t("ae_disconnect") : t("ae_connect");
+  $("#aetherState").textContent = on ? t("ae_on") : t("ae_state0");
+  $("#aetherHint").textContent = on ? t("ae_on_hint") : t("ae_hint0");
+}
+$("#aetherConnect").onclick = async () => {
+  if (S.busy) return;
+  const b = $("#aetherConnect");
+  b.disabled = true; S.busy = true; updateConnect();
+  try {
+    if (aetherIsOn()) {
+      await call("disconnect");
+      S.connected = false; S.connectedAt = null; S.exitInfo = null; S.sel = null; S.selCc = "";
+      status(t("ae_conn_off"));
+    } else {
+      status(t("ae_starting"));
+      await call("connect_aether");
+      S.connected = true; S.connectedAt = Date.now(); S.sel = "__aether__"; S.selCc = "";
+      status(t("ae_conn_ok"));
+      call("exit_info").then(info => {
+        if (S.connected && info && info.country) { S.exitInfo = info; renderHero(); }
+      }).catch(() => {});
+    }
+  } catch (e) {
+    S.connected = false; S.connectedAt = null;
+    status(t("failed") + " " + e);
+  }
+  S.busy = false; b.disabled = false;
+  paintAether(); updateConnect(); renderHero();
+};
 
 // ---------- لاگِ پشت‌صحنه ----------
 let logTimer = null;
@@ -1984,6 +2347,7 @@ $("#routeSel").onchange = async () => {
 $("#modeSel").onchange = async () => {
   localStorage.setItem("mode", $("#modeSel").value);
   updateModeHint();
+  try { paPaintModeNote(); } catch (e) {}
   const m = connMode();
   status(m === "tun" ? t("mode_tun") : m === "game" ? t("mode_game") : t("mode_proxy"));
   if (S.connected) {
@@ -2212,3 +2576,22 @@ if (wipeBtn) wipeBtn.onclick = async () => {
   } catch (e) { status(t("failed") + " " + e); }
   wipeBtn.disabled = false;
 };
+
+// خواندنِ نسخهٔ واقعی از خودِ اپ (نه عددِ ثابت)
+(async () => {
+  try {
+    if (TAURI && window.__TAURI__ && window.__TAURI__.core) {
+      const v = await window.__TAURI__.core.invoke("get_app_version");
+      if (v) {
+        APP_VERSION = v;
+        const el = $("#appVersion");
+        if (el) el.textContent = v;
+      }
+    }
+  } catch (e) {}
+})();
+
+// Auto-check for updates on startup (after 2 seconds)
+setTimeout(() => {
+  if (TAURI) checkAppUpdate();
+}, 2000);
