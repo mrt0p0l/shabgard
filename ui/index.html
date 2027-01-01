@@ -287,7 +287,22 @@
           </div>
           <button class="btn-relay" id="aetherConnect" data-i18n="ae_connect">اتصال VPeeN</button>
         </div>
-        <p class="hint" data-i18n="ae_note">بارِ اول چند ثانیه طول می‌کشد (گرفتنِ توکن و سرورها از VeePN). اگر سرورِ فعلی جواب ندهد، خودکار سرورِ بعدی امتحان می‌شود و اگر منطقه‌ای از نتت بسته باشد، منطقهٔ بعدی امتحان می‌شود. اینترنتِ مرورگر از این اتصال رد می‌شود.</p>
+        <div class="fields vp-fields">
+          <label class="field">
+            <span class="field-l"><svg class="ic"><use href="#ic-gamepad"/></svg><span id="vpModeLbl" data-i18n="ae_mode_lbl">حالتِ اتصال</span></span>
+            <span class="field-w">
+              <select id="vpModeSel" class="route-sel"></select>
+              <svg class="field-a" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </label>
+        </div>
+        <div class="vp-head">
+          <span class="vp-title" data-i18n="ae_servers">سرورها</span>
+          <button class="btn mini" id="vpPingBtn"><svg class="ic"><use href="#ic-zap"/></svg><span data-i18n="ae_ping_btn">تستِ پینگ</span></button>
+        </div>
+        <div class="list vp-list" id="vpList"></div>
+        <p class="hint vp-sub" data-i18n="ae_loc_hint">یک سرور انتخاب کن (اگر هیچ‌کدام را انتخاب نکنی، خودکار بهترین منطقه انتخاب می‌شود). دابل‌کلیک = اتصال.</p>
+        <p class="hint" data-i18n="ae_note">بارِ اول چند ثانیه طول می‌کشد (گرفتنِ توکن و سرورها از VeePN). اگر سرورِ فعلی جواب ندهد، خودکار سرورِ بعدی امتحان می‌شود. در حالتِ TUN همهٔ برنامه‌های سیستم از VPeeN می‌روند (پنجرهٔ ادمین/UAC می‌خواهد) و بعد از قطع، مسیرها و DNS تمیز می‌شوند.</p>
     </div>
   </section>
 

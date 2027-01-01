@@ -107,8 +107,18 @@ async fn connect_warp(carrier: Option<String>) -> Result<(), String> {
 
 // VPeeN — شبکهٔ رایگانِ VeePN (تبِ سوم؛ به‌جای Aether)
 #[tauri::command]
-async fn connect_vpeen() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(engine::connect_vpeen).await.map_err(|e| e.to_string())?
+async fn connect_vpeen(region: Option<String>, mode: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || engine::connect_vpeen(region, mode.unwrap_or_else(|| "proxy".into()))).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn vpeen_locations(force: Option<bool>) -> Result<Vec<engine::vpeen::Loc>, String> {
+    tauri::async_runtime::spawn_blocking(move || engine::vpeen_locations(force.unwrap_or(false))).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn vpeen_ping(regions: Vec<String>) -> Vec<(String, i64)> {
+    tauri::async_runtime::spawn_blocking(move || engine::vpeen_ping(regions)).await.unwrap_or_default()
 }
 
 // gool — WARP داخلِ WARP (محلِ خروجِ مجازی عوض می‌شود، از throttle رد می‌شود)
@@ -699,7 +709,7 @@ fn main() {
         })
                     .invoke_handler(tauri::generate_handler![
                 opts_state,
-                            list_servers, cores_status, install_cores, test_all, take_failover, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_vpeen, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, list_apps, check_update, update_notes, install_update, get_app_version, detect_net, exit_info, analyze_net
+                            list_servers, cores_status, install_cores, test_all, take_failover, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_vpeen, vpeen_locations, vpeen_ping, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, list_apps, check_update, update_notes, install_update, get_app_version, detect_net, exit_info, analyze_net
         ])
         .run(tauri::generate_context!())
         .expect("error running shabgard");

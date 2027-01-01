@@ -7,6 +7,7 @@
 // ==========================================================================
 use super::{app_data_dir, log};
 use base64::Engine as _;
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
@@ -289,6 +290,82 @@ impl Api {
         self.set("servers_cache", cache);
         Ok(servers)
     }
+}
+
+// ─────────────────────────── free locations (سرورهای قابل انتخاب) ──────────
+#[derive(Clone, Debug, Serialize)]
+pub struct Loc {
+    pub region: String,
+    pub city: String,
+    pub country: String,
+    pub cc: String,
+}
+
+impl Api {
+    fn fetch_locations(&self) -> Result<Vec<Loc>, String> {
+        let payload = self.request("/v3/location/extension/", "GET", None)?;
+        let arr = payload.get("locations").and_then(|x| x.as_array()).cloned().unwrap_or_default();
+        let mut out: Vec<Loc> = Vec::new();
+        for l in &arr {
+            if l.get("proxyType").and_then(|x| x.as_u64()).unwrap_or(1) != 0 {
+                continue;
+            }
+            let region = l.get("region").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            if region.is_empty() || out.iter().any(|x| x.region == region) {
+                continue;
+            }
+            let cc = l.get("countryCode").and_then(|x| x.as_str()).unwrap_or("").trim().to_ascii_uppercase();
+            let city = l.get("name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            let mut country = l.get("country").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            if country.is_empty() {
+                if let Some(ph) = l.get("phrases").and_then(|x| x.as_array()) {
+                    if let Some(s) = ph.get(1).and_then(|x| x.as_str()) {
+                        country = s.to_string();
+                    }
+                }
+            }
+            if country.is_empty() {
+                country = cc.clone();
+            }
+            out.push(Loc { region, city, country, cc });
+        }
+        out.sort_by(|a, b| a.region.cmp(&b.region));
+        if out.is_empty() {
+            return Err("No free VeePN locations available".into());
+        }
+        self.set("locations_cache", json!({ "fetched_at": now_ms(), "items": out }));
+        Ok(out)
+    }
+
+    fn locations(&self, force: bool) -> Result<Vec<Loc>, String> {
+        let c = self.get("locations_cache");
+        if !force {
+            let at = c.get("fetched_at").and_then(|v| v.as_u64()).unwrap_or(0);
+            if now_ms().saturating_sub(at) < SERVERS_TTL_MS {
+                if let Some(arr) = c.get("items").and_then(|v| v.as_array()) {
+                    let items: Vec<Loc> = arr.iter().filter_map(|x| {
+                        let region = x.get("region")?.as_str()?.to_string();
+                        if region.is_empty() { return None; }
+                        Some(Loc {
+                            region,
+                            city: x.get("city").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                            country: x.get("country").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                            cc: x.get("cc").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                        })
+                    }).collect();
+                    if !items.is_empty() {
+                        return Ok(items);
+                    }
+                }
+            }
+        }
+        self.fetch_locations()
+    }
+}
+
+/// فهرستِ منطقه‌های رایگان / سرورهای قابل انتخاب (کش‌شده).
+pub fn locations(force: bool) -> Result<Vec<Loc>, String> {
+    Api::load().locations(force)
 }
 
 fn valid_domain(u: &str) -> bool {
@@ -591,12 +668,66 @@ fn open_tunnel(rt: &Rt, host: &str, port: u16) -> Result<Tls, DialErr> {
 // ─────────────────────────── local HTTP proxy ───────────────────────────────
 /// یک دست‌دهیِ واقعیِ TLS به سرورِ VeePN — اگر سرور از این نت در دسترس باشد true.
 fn tls_probe(host: &str, port: u16, timeout: Duration) -> bool {
-    let Ok(tcp) = tcp_connect(host, port, timeout) else { return false };
+    tls_ping(host, port, timeout).is_some()
+}
+
+/// زمانِ دست‌دهیِ TLS (میلی‌ثانیه) — پینگِ واقعیِ سرور؛ None یعنی در دسترس نیست.
+fn tls_ping(host: &str, port: u16, timeout: Duration) -> Option<u32> {
+    let t0 = Instant::now();
+    let tcp = tcp_connect(host, port, timeout).ok()?;
     let _ = tcp.set_read_timeout(Some(timeout));
     let _ = tcp.set_write_timeout(Some(timeout));
-    let Ok(name) = rustls::pki_types::ServerName::try_from(host.to_string()) else { return false };
-    let Ok(mut conn) = rustls::ClientConnection::new(tls_config(), name) else { return false };
-    conn.complete_io(&mut { tcp }).is_ok()
+    let name = rustls::pki_types::ServerName::try_from(host.to_string()).ok()?;
+    let mut conn = rustls::ClientConnection::new(tls_config(), name).ok()?;
+    conn.complete_io(&mut { tcp }).ok()?;
+    Some(t0.elapsed().as_millis().min(u32::MAX as u128) as u32)
+}
+
+/// پینگِ هر منطقه: دست‌دهیِ TLS به سرورهای همان منطقه (اولین سرورِ در دسترس).
+/// خروجی: (region, ms) — ms منفی یعنی از این نت در دسترس نیست.
+pub fn ping_regions(regions: Vec<String>) -> Vec<(String, i64)> {
+    let mut list: Vec<String> = Vec::new();
+    for r in regions {
+        let r = r.trim().to_string();
+        if !r.is_empty() && !list.contains(&r) && list.len() < 40 {
+            list.push(r);
+        }
+    }
+    let mut handles: Vec<std::thread::JoinHandle<(String, i64)>> = Vec::new();
+    for reg in list {
+        handles.push(std::thread::spawn(move || {
+            let api = Api::load();
+            let Ok(servers) = api.server_list(&reg, false) else {
+                return (reg, -1);
+            };
+            let mut best: i64 = -1;
+            // حداکثر ۲ سرورِ اول (هر کدام اولین آدرس) — سریع و کافی
+            for s in servers.iter().take(2) {
+                let host = s.addresses.first().cloned().unwrap_or_default();
+                if host.is_empty() {
+                    continue;
+                }
+                if let Some(ms) = tls_ping(&host, s.port, Duration::from_millis(4500)) {
+                    let ms = ms as i64;
+                    if best < 0 || ms < best {
+                        best = ms;
+                    }
+                    if best < 900 {
+                        break;
+                    }
+                }
+            }
+            (reg, best)
+        }));
+    }
+    let mut out: Vec<(String, i64)> = Vec::new();
+    for h in handles {
+        match h.join() {
+            Ok(v) => out.push(v),
+            Err(_) => {}
+        }
+    }
+    out
 }
 
 // منطقه‌های رایگان؛ اگر منطقهٔ خودکار از این نت در دسترس نبود، بعدی امتحان می‌شود
@@ -640,10 +771,42 @@ fn pick_region(api: &Api, preferred: &str) -> (String, Vec<Srv>) {
 }
 
 pub fn start() -> Result<u16, String> {
+    start_region(None)
+}
+
+/// شروعِ پراکسیِ VPeeN. اگر region داده شود، فقط از سرورهای همان منطقه استفاده می‌شود.
+pub fn start_region(region: Option<&str>) -> Result<u16, String> {
     stop();
     let api = Api::load();
-    let preferred = api.optimal_region();
-    let (region, servers) = pick_region(&api, &preferred);
+    let (region, servers) = match region.map(|r| r.trim().to_string()).filter(|r| !r.is_empty()) {
+        Some(want) => {
+            let list = api.server_list(&want, false)?;
+            if list.is_empty() {
+                return Err(format!("VPeeN: سروری برای منطقهٔ {want} نیست"));
+            }
+            // بررسیِ سریعِ در دسترس بودن از این نت (اولین سرور قابل دسترس کافی است)
+            let mut hit = false;
+            for s in list.iter().take(4) {
+                let host = s.addresses.first().cloned().unwrap_or_default();
+                if host.is_empty() {
+                    continue;
+                }
+                if tls_probe(&host, s.port, Duration::from_secs(3)) {
+                    hit = true;
+                    break;
+                }
+            }
+            if !hit {
+                log(format!("VPeeN: منطقهٔ {want} از این نت در دسترس نیست"));
+                return Err("این سرور از نتِ تو در دسترس نیست — سرورِ دیگری انتخاب کن".into());
+            }
+            (want, list)
+        }
+        None => {
+            let preferred = api.optimal_region();
+            pick_region(&api, &preferred)
+        }
+    };
     if servers.is_empty() {
         return Err("VPeeN: سروری از هیچ منطقه‌ای در دسترس نیست".into());
     }
@@ -973,8 +1136,24 @@ mod tests {
 
     #[test]
     #[ignore]
+    fn vpeen_locations_and_ping() {
+        let locs = locations(true).expect("locations failed");
+        for l in &locs {
+            println!("LOC {} {} {} {}", l.region, l.cc, l.city, l.country);
+        }
+        assert!(!locs.is_empty());
+        let regs: Vec<String> = locs.iter().map(|l| l.region.clone()).collect();
+        let pings = ping_regions(regs);
+        for (r, ms) in &pings {
+            println!("PING {r} = {ms}");
+        }
+        assert!(!pings.is_empty());
+    }
+
+    #[test]
+    #[ignore]
     fn vpeen_real_connect() {
-        let port = start().expect("vpeen start failed");
+        let port = start_region(Some("gb-lnd")).expect("vpeen start failed");
         let px = ureq::Proxy::new(&format!("http://127.0.0.1:{port}")).unwrap();
         let agent = ureq::AgentBuilder::new().proxy(px).timeout(Duration::from_secs(25)).build();
         let r = agent.get("https://www.gstatic.com/generate_204").call().expect("https probe failed");

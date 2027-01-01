@@ -11,7 +11,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 mod caps;   // حافظهٔ تواناییِ هر کانفیگ (Fragment)
-mod vpeen;  // VPeeN — شبکهٔ رایگانِ VeePN (تبِ سوم)
+pub mod vpeen;  // VPeeN — شبکهٔ رایگانِ VeePN (تبِ سوم)
 
 const NOWIN: u32 = 0x0800_0000; // CREATE_NO_WINDOW
 // ── منابعِ کانفیگ ──────────────────────────────────────────────────────────
@@ -4277,22 +4277,178 @@ pub fn connect_warp(carrier: Option<String>) -> Result<(), String> {
 //   CONNECT-over-TLS سرورهای VeePN رد می‌کند. پراکسیِ سیستم به همان پورت
 //   ست می‌شود (مثلِ بقیهٔ تب‌ها) و با هر اتصالِ تازه، قبلی خودکار قطع می‌شود.
 // ==========================================================================
-pub fn connect_vpeen() -> Result<(), String> {
+// فهرستِ سرورهای رایگان / پینگ هر سرور VPeeN برای رابط کاربری
+pub fn vpeen_locations(force: bool) -> Result<Vec<vpeen::Loc>, String> {
+    vpeen::locations(force)
+}
+pub fn vpeen_ping(regions: Vec<String>) -> Vec<(String, i64)> {
+    vpeen::ping_regions(regions)
+}
+
+// کانفیگِ TUN برای VPeeN: sing-box ترافیکِ کلِ سیستم را می‌گیرد و به HTTP‌ای
+// می‌دهد که خودِ پراکسیِ محلیِ VPeeN (داخلِ همین پروسه) بالا آورده است.
+fn build_vpeen_tun_config(vport: u16, bypass_iran: bool) -> Value {
+    let ir_sufs: Vec<String> = IR_DOMAINS.iter().map(|d| format!(".{d}")).collect();
+    let mut rules = vec![
+        json!({ "action": "sniff" }),
+        json!({ "protocol": "dns", "action": "hijack-dns" }),
+        // ⚠️ خودِ شبگرد باید مستقیم برود: اتصال‌های TLSِ خودش به سرورهای VeePN
+        // نباید وارد TUN شوند، وگرنه حلقه می‌شود.
+        json!({ "process_name": ["shabgard.exe"], "outbound": "direct" }),
+        json!({ "ip_is_private": true, "outbound": "direct" }),
+        json!({ "ip_cidr": ["224.0.0.0/3", "255.255.255.255/32"], "outbound": "direct" }),
+    ];
+    if bypass_iran {
+        rules.push(json!({ "domain_suffix": [".ir"], "outbound": "direct" }));
+        rules.push(json!({ "domain": IR_DOMAINS, "outbound": "direct" }));
+        rules.push(json!({ "domain_suffix": ir_sufs, "outbound": "direct" }));
+    }
+    let dns_rules = if bypass_iran {
+        json!([
+            { "domain_suffix": [".ir"], "server": "local-dns" },
+            { "domain": IR_DOMAINS, "server": "local-dns" },
+            { "domain_suffix": ir_sufs, "server": "local-dns" }
+        ])
+    } else { json!([]) };
+    json!({
+        "log": { "level": "info", "timestamp": true, "output": access_log_path().to_string_lossy() },
+        "dns": {
+            "servers": [
+                { "tag": "proxy-dns", "type": "https", "server": "1.1.1.1", "detour": "proxy" },
+                { "tag": "local-dns", "type": "local" }
+            ],
+            "rules": dns_rules, "final": "proxy-dns", "strategy": "prefer_ipv4"
+        },
+        "inbounds": [{
+            "type": "tun", "tag": "tun-in",
+            "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
+            "mtu": 1500, "auto_route": true, "strict_route": false, "stack": "mixed"
+        }],
+        "outbounds": [
+            { "type": "http", "tag": "proxy", "server": "127.0.0.1", "server_port": vport },
+            { "type": "direct", "tag": "direct" }
+        ],
+        "route": {
+            "auto_detect_interface": true, "final": "proxy",
+            "find_process": true,
+            "default_domain_resolver": { "server": "local-dns" },
+            "rules": rules
+        }
+    })
+}
+
+// تأییدِ TUN با یک پروسهٔ بیرونی (curl.exe): ترافیکِ آن از TUN رد می‌شود.
+fn probe_via_tun() -> bool {
+    for _ in 0..3 {
+        let out = Command::new("curl.exe")
+            .args(["-s", "--max-time", "6", "https://api.ipify.org"])
+            .creation_flags(NOWIN).output();
+        if let Ok(o) = out {
+            if o.status.success() {
+                let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                if !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                    return true;
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1200));
+    }
+    false
+}
+
+// بالا آوردنِ sing-box در حالتِ TUN برای VPeeN (مثلِ connect_tun ولی بدونِ Fragment/گیم)
+fn start_vpeen_tun(vport: u16, my_gen: u64) -> Result<(), String> {
+    let mut cfg = build_vpeen_tun_config(vport, true);
+    let mport = free_port();
+    if mport > 0 {
+        cfg["experimental"] = json!({ "clash_api": {
+            "external_controller": format!("127.0.0.1:{mport}"), "secret": ""
+        } });
+    }
+    let tmp = std::env::temp_dir().join(format!("shabgard_tun_{}.json", std::process::id()));
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&cfg).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    if let Ok(out) = Command::new(bin("sing-box.exe")).arg("check").arg("-c").arg(&tmp)
+        .creation_flags(NOWIN).output()
+    {
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            let last = err.lines().last().unwrap_or("").to_string();
+            log(format!("کانفیگِ TUNِ VPeeN نامعتبر: {}", last));
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("کانفیگِ TUN نامعتبر: {last}"));
+        }
+    }
+    let pid = std::process::id();
+    let ps = std::env::temp_dir().join(format!("shabgard_tun_{pid}.ps1"));
+    let flag = std::env::temp_dir().join(format!("shabgard_tunstop_{pid}.flag"));
+    let _ = std::fs::remove_file(&flag);
+    std::fs::write(&ps, TUN_WRAPPER_PS).map_err(|e| e.to_string())?;
+    let sb = bin("sing-box.exe");
+    let params = format!(
+        "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{}\" -SingBox \"{}\" -Cfg \"{}\" -StopFlag \"{}\"",
+        ps.to_string_lossy(), sb.to_string_lossy(), tmp.to_string_lossy(), flag.to_string_lossy()
+    );
+    let Some(h) = spawn_elevated(std::path::Path::new("powershell.exe"), &params) else {
+        let _ = std::fs::remove_file(&tmp);
+        log("TUNِ VPeeN لغو شد (دسترسیِ ادمین رد شد)");
+        return Err("برای TUN باید «Yes» را در پنجره‌ی ادمین (UAC) بزنی".into());
+    };
+    let stop_flag = Some(flag);
+    std::thread::sleep(Duration::from_millis(2800));
+    if cur_gen() != my_gen || !handle_alive(h) {
+        stop_tun(h, &stop_flag);
+        let _ = std::fs::remove_file(&tmp);
+        return Err(if cur_gen() != my_gen { "کنسل شد".into() } else { "TUN بالا نیامد — درایورِ WinTun یا کانفیگ/سرور مشکل دارد".into() });
+    }
+    let ok = probe_via_tun();
+    if cur_gen() != my_gen { stop_tun(h, &stop_flag); let _ = std::fs::remove_file(&tmp); return Err("کنسل شد".into()); }
+    if !ok {
+        stop_tun(h, &stop_flag);
+        let _ = std::fs::remove_file(&tmp);
+        log("خطا: تونلِ TUNِ VPeeN بالا آمد ولی ترافیک رد نشد");
+        return Err("تونل بالا آمد ولی ترافیک جواب نداد — سرورِ دیگری را امتحان کن".into());
+    }
+    let wgen = {
+        let mut g = eng().lock().unwrap();
+        g.gen += 1;
+        g.sb = Some(h); g.stop = stop_flag; g.connected = true; g.link = Some("__vpeen__".into());
+        g.cfg = Some(tmp); g.port = vport; g.mport = mport;
+        g.child = None; g.exe = None;
+        g.frag_active = false; g.mux_active = false;
+        g.gen
+    };
+    std::thread::spawn(move || watchdog(wgen));
+    log("✅ VPeeN متصل شد — حالتِ TUN (همه‌ی ترافیک)");
+    Ok(())
+}
+
+pub fn connect_vpeen(region: Option<String>, mode: String) -> Result<(), String> {
     disconnect();
     let my_gen = cur_gen();
-    log("در حال اتصال با VPeeN (شبکهٔ رایگانِ VeePN)…");
-    let port = vpeen::start()?;
+    let tun = mode == "tun";
+    match region.as_deref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        Some(r) => log(format!("در حال اتصال با VPeeN (شبکهٔ رایگانِ VeePN) — سرورِ {r}…")),
+        None => log("در حال اتصال با VPeeN (شبکهٔ رایگانِ VeePN)…"),
+    }
+    let port = vpeen::start_region(region.as_deref())?;
     if cur_gen() != my_gen {
         vpeen::stop();
         return Err("کنسل شد".into());
     }
-    // تأییدِ واقعی: ترافیک باید از پراکسی رد شود
+    // تأییدِ واقعی: ترافیک باید از پراکسیِ محلیِ VPeeN رد شود
     let ok = probe_proxy(port);
     if cur_gen() != my_gen { vpeen::stop(); return Err("کنسل شد".into()); }
     if !ok {
         vpeen::stop();
         log("خطا: VPeeN جواب نداد (تونل ترافیک رد نکرد)");
-        return Err("VPeeN جواب نداد — اینترنت را چک کن و دوباره امتحان کن".into());
+        return Err("VPeeN جواب نداد — سرور یا اینترنت را چک کن و دوباره امتحان کن".into());
+    }
+    if tun {
+        if let Err(e) = start_vpeen_tun(port, my_gen) {
+            vpeen::stop();
+            return Err(e);
+        }
+        return Ok(());
     }
     set_proxy(&format!("127.0.0.1:{port}"));
     let gen = {
@@ -4765,6 +4921,25 @@ mod tests_singbox {
     // TUN: QUIC (UDP/443) بلاک نمی‌شود (بلاک کردنش تجربهٔ علی را کندتر کرد)،
     // قاعدهٔ geoip-ir نیست (برای هر اتصال دامنه را resolve می‌کرد) و find_process
     // فقط وقتی قاعدهٔ پروسه‌ای/زنجیرهٔ Fragment هست روشن می‌شود.
+    #[test]
+    fn vpeen_tun_config_is_valid() {
+        let cfg = build_vpeen_tun_config(41234, true);
+        let ob = &cfg["outbounds"][0];
+        assert_eq!(ob["type"], "http");
+        assert_eq!(ob["server_port"], 41234);
+        // خود شبگرد باید مستقیم باشد (جلوگیری از حلقه)
+        let rules = cfg["route"]["rules"].as_array().unwrap();
+        assert!(rules.iter().any(|r| r["process_name"][0] == "shabgard.exe" && r["outbound"] == "direct"));
+        let p = std::env::temp_dir().join("shabgard_vpeen_tun_test.json");
+        std::fs::write(&p, serde_json::to_vec_pretty(&cfg).unwrap()).unwrap();
+        let exe = bin("sing-box.exe");
+        if exe.exists() {
+            let out = Command::new(&exe).arg("check").arg("-c").arg(&p).output().expect("sing-box check");
+            assert!(out.status.success(), "sing-box check failed: {}", String::from_utf8_lossy(&out.stderr));
+        }
+        let _ = std::fs::remove_file(&p);
+    }
+
     #[test]
     fn tun_keeps_quic_and_needs_no_geoip_resolve() {
         for game in [false, true] {

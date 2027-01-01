@@ -839,3 +839,10 @@ html[dir="rtl"] .srv.fresh{border-left:none;border-right:3px solid var(--grn)}
     scroll-behavior: auto !important;
   }
 }
+
+/* VPeeN tab: mode select + server list */
+.vp-fields{margin:2px 0 10px;max-width:340px}
+.vp-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 6px}
+.vp-title{font-size:12px;font-weight:700;color:var(--mut)}
+.vp-list{min-height:150px;max-height:250px;margin-bottom:8px}
+.vp-sub{margin-top:0}

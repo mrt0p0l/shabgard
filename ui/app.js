@@ -50,7 +50,12 @@ const I18N = {
     ae_state0:"VPeeN آماده است", ae_hint0:"برای اتصال دکمه را بزن", ae_connect:"اتصال VPeeN", ae_disconnect:"قطعِ VPeeN",
     ae_on:"VPeeN متصل است", ae_on_hint:"همه‌ی ترافیکِ مرورگر از VPeeN می‌رود",
     ae_starting:"در حال گرفتنِ سرور از VeePN… (چند ثانیه)", ae_conn_ok:"VPeeN وصل شد", ae_conn_off:"VPeeN قطع شد",
-    ae_note:"بارِ اول چند ثانیه طول می‌کشد (گرفتنِ توکن و سرورها از VeePN). اگر سرورِ فعلی جواب ندهد، خودکار سرورِ بعدی امتحان می‌شود و اگر منطقه‌ای از نتت بسته باشد، منطقهٔ بعدی امتحان می‌شود. اینترنتِ مرورگر از این اتصال رد می‌شود.",
+    ae_note:"بارِ اول چند ثانیه طول می‌کشد (گرفتنِ توکن و سرورها از VeePN). اگر سرورِ فعلی جواب ندهد، خودکار سرورِ بعدی امتحان می‌شود. در حالتِ TUN همهٔ برنامه‌های سیستم از VPeeN می‌روند (پنجرهٔ ادمین/UAC می‌خواهد) و بعد از قطع، مسیرها و DNS تمیز می‌شوند.",
+    ae_mode_lbl:"حالتِ اتصال", ae_mode_proxy:"پراکسیِ سیستم (فقط مرورگر)", ae_mode_tun:"TUN — همه‌ی برنامه‌ها",
+    ae_servers:"سرورها", ae_auto:"خودکار (بهترین منطقه)", ae_ping_btn:"تستِ پینگ", ae_pinging:"در حال تستِ پینگ…",
+    ae_loc_hint:"یک سرور انتخاب کن (اگر هیچ‌کدام را انتخاب نکنی، خودکار بهترین منطقه انتخاب می‌شود). دابل‌کلیک = اتصال.",
+    ae_locs_fail:"فهرستِ سرورها گرفته نشد — اینترنت یا فیلتر را چک کن", ae_ping_fail:"✕",
+    ae_tun_on_hint:"همه‌ی برنامه‌ها از VPeeN می‌روند (TUN)",
     matching_net:"در حال تطبیق با نتِ تو…", matched_n:"{n} کانفیگِ مناسبِ نتِ تو از {all} تا (صرفه‌جویی در دیتا)",
     applied:"اعمال شد", not_applied:"اعمال نشد", mux_on:"Mux روشن شد — صفحه‌های پر درخواست سریع‌تر باز می‌شوند (دانلود کمی کندتر)", mux_off:"Mux خاموش شد — بهترین حالت برای دانلود و استریم", frag_no_effect:"این پروتکل خودش لایه‌ی ضدفیلتر دارد (obfs/پدینگ/دست‌دهی QUIC)؛ Fragment روی آن اثری ندارد. Fragment روی VLESS/VMess/Trojan/SS کار می‌کند.", conn_lost:"اتصال قطع شد — دوباره وصل شو",
     an_title:"تحلیلِ نت", an_hint:"می‌فهمد نتِ تو چطور فیلتر شده و چه نوع کانفیگی رویش بهتر کار می‌کند.",
@@ -142,7 +147,12 @@ const I18N = {
     ae_state0:"VPeeN is ready", ae_hint0:"Press the button to connect", ae_connect:"Connect VPeeN", ae_disconnect:"Disconnect VPeeN",
     ae_on:"VPeeN connected", ae_on_hint:"All browser traffic goes through VPeeN",
     ae_starting:"Fetching a server from VeePN… (a few seconds)", ae_conn_ok:"VPeeN connected", ae_conn_off:"VPeeN disconnected",
-    ae_note:"The first run takes a few seconds (fetching the token and servers from VeePN). If the current server fails, the next server is tried automatically; if a region is blocked on your network, the next region is tried. Browser traffic uses this connection.",
+    ae_note:"The first run takes a few seconds (fetching the token and servers from VeePN). If the current server fails, the next server is tried automatically. In TUN mode all apps go through VPeeN (asks for admin/UAC), and after disconnect routes and DNS are cleaned up.",
+    ae_mode_lbl:"Connection mode", ae_mode_proxy:"System proxy (browser only)", ae_mode_tun:"TUN — all apps",
+    ae_servers:"Servers", ae_auto:"Auto (best region)", ae_ping_btn:"Test ping", ae_pinging:"Testing ping…",
+    ae_loc_hint:"Pick a server (if none is picked, the best region is chosen automatically). Double-click = connect.",
+    ae_locs_fail:"Could not fetch the server list — check your internet/filter", ae_ping_fail:"✕",
+    ae_tun_on_hint:"All apps go through VPeeN (TUN)",
     matching_net:"Matching to your network…", matched_n:"{n} configs match your network out of {all} (saves data)",
     applied:"applied", not_applied:"not applied", mux_on:"Mux on — request-heavy pages open faster (downloads a bit slower)", mux_off:"Mux off — best for downloads and streaming", frag_no_effect:"This protocol has its own anti-DPI layer (obfs/padding/QUIC handshake) — Fragment has no effect on it. Fragment works on VLESS/VMess/Trojan/SS.", conn_lost:"Connection lost — connect again",
     an_title:"Network analysis", an_hint:"Finds out how your network is filtered and which config types work best on it.",
@@ -310,6 +320,13 @@ function applyLang() {
     ms.value = connMode();
     updateModeHint();
   }
+  const vm = $("#vpModeSel");
+  if (vm) {
+    vm.innerHTML = `<option value="proxy">${esc(t("ae_mode_proxy"))}</option>`
+      + `<option value="tun">${esc(t("ae_mode_tun"))}</option>`;
+    vm.value = vpMode();
+  }
+  try { if (typeof renderVpList === "function") renderVpList(); } catch (e) {}
   const s = $("#search"); if (s) s.placeholder = t("search");
   const fw = $("#swFragment"); if (fw) fw.checked = fragNow();
   const mx = $("#swMux"); if (mx) mx.checked = muxNow();
@@ -359,7 +376,8 @@ function mock(cmd, args) {
 
 // ---------- وضعیت ----------
 // open = کشورهایی که ردیفشان باز است (مثلِ ویندسکرایب — همهٔ سرورهای آن کشور دیده می‌شود)
-const S = { sel:null, onId:null, connected:false, busy:false, rows:[], filter:"", isp:"", detectedIsp:"", ip:"", selCc:"", selBestPing:null, exitInfo:null, testLinks:null, connectedAt:null, testing:false, usage:null, act:null, rate:null, prevU:null, livePing:null, open:new Set(), page:new Map() };
+const S = { sel:null, onId:null, connected:false, busy:false, rows:[], filter:"", isp:"", detectedIsp:"", ip:"", selCc:"", selBestPing:null, exitInfo:null, testLinks:null, connectedAt:null, testing:false, usage:null, act:null, rate:null, prevU:null, livePing:null, open:new Set(), page:new Map(),
+  vpLocs:null, vpPing:{}, vpPinging:false, vpAutoPing:null, vpSel: localStorage.getItem("vp_region") || "", vpOnRegion:null, vpOnMode:null };
 
 // مدتِ اتصال + نشانگرِ Kill Switch (پایینِ صفحه)
 function fmtDur(ms) {
@@ -848,7 +866,7 @@ function switchTab(name) {
   // پنلِ تازه از بالا شروع شود (وگرنه اگر روی تبِ قبلی اسکرول کرده بودی، وسطِ صفحه فرود می‌آمدی)
   const pane = $("#tab-" + name); if (pane) pane.scrollTop = 0;
   if (name === "relay") { try { regenRelay(); } catch (e) {} try { paintRelay(); } catch (e) {} }
-  if (name === "aether") { try { paintAether(); } catch (e) {} }
+  if (name === "aether") { try { paintAether(); } catch (e) {} try { if (S.vpLocs === null) vpLoadLocs(false); else renderVpList(); } catch (e) {} }
   if (name === "servers") { try { renderList(); } catch (e) { console.error(e); } }
 }
 $$("#mainTabs .tab-btn").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
@@ -2230,40 +2248,122 @@ try {
 loadRelayTemplates();
 
 // ---------- تبِ VPeeN (شبکهٔ رایگانِ VeePN) ----------
+const vpMode = () => localStorage.getItem("vp_mode") || "proxy";
+const vpSameSel = () => aetherIsOn() && S.vpSel === (S.vpOnRegion || "") && vpMode() === (S.vpOnMode || "proxy");
 function aetherIsOn() { return S.connected && S.sel === "__vpeen__"; }
+function vpLocLabel(l) {
+  const cc = String(l.cc || "").toUpperCase();
+  const nm = (CC_NAMES[cc] ? (CC_NAMES[cc][LANG] || CC_NAMES[cc].en) : (l.country || cc));
+  return { cc, text: nm + (l.city ? " · " + l.city : "") };
+}
+function vpPingTxt(p) {
+  return p == null ? "…" : p < 0 ? t("ae_ping_fail") : p + "ms";
+}
+function renderVpList() {
+  const el = $("#vpList"); if (!el) return;
+  el.innerHTML = "";
+  const addRow = (sel, ping, label, flag, onclick) => {
+    const d = document.createElement("div");
+    d.className = "srv" + (sel ? " sel" : "");
+    d.innerHTML = `<span class="ping ${ping == null ? "unk" : pingClass(ping)}">${esc(vpPingTxt(ping))}</span>`
+      + `<span class="srv-name">${esc(label)}</span><span class="flag">${flag}</span>`;
+    d.onclick = onclick;
+    d.ondblclick = () => { onclick(); setTimeout(() => { if (!S.busy) $("#aetherConnect").click(); }, 0); };
+    el.appendChild(d);
+  };
+  addRow(!S.vpSel, S.vpPing.__auto, t("ae_auto"), "✨", () => {
+    S.vpSel = ""; localStorage.removeItem("vp_region"); renderVpList(); paintAether();
+  });
+  if (S.vpLocs === null) {
+    const d = document.createElement("div"); d.className = "grp-head"; d.textContent = t("ae_pinging"); el.appendChild(d);
+    return;
+  }
+  if (!S.vpLocs.length) {
+    const d = document.createElement("div"); d.className = "grp-head"; d.textContent = t("ae_locs_fail"); el.appendChild(d);
+  }
+  for (const l of S.vpLocs) {
+    const { cc, text } = vpLocLabel(l);
+    addRow(S.vpSel === l.region, S.vpPing[l.region], text, flagOf(cc), () => {
+      S.vpSel = l.region; localStorage.setItem("vp_region", l.region); renderVpList(); paintAether();
+    });
+  }
+}
+async function vpLoadLocs(force) {
+  S.vpLocs = null; renderVpList();
+  try {
+    const r = await call("vpeen_locations", { force: !!force });
+    S.vpLocs = Array.isArray(r) ? r : [];
+  } catch (e) { S.vpLocs = []; }
+  renderVpList();
+  if (S.vpLocs.length) vpPingAll();
+}
+async function vpPingAll() {
+  if (S.vpPinging || !S.vpLocs || !S.vpLocs.length) return;
+  S.vpPinging = true; S.vpPing = {};
+  renderVpList(); status(t("ae_pinging"));
+  try {
+    const res = await call("vpeen_ping", { regions: S.vpLocs.map(l => l.region) });
+    for (const pair of (res || [])) { if (Array.isArray(pair) && pair[0]) S.vpPing[pair[0]] = pair[1]; }
+    const vals = Object.keys(S.vpPing).map(k => S.vpPing[k]).filter(v => v != null && v >= 0);
+    S.vpPing.__auto = vals.length ? Math.min(...vals) : -1;
+  } catch (e) { S.vpPing.__auto = -1; }
+  S.vpPinging = false;
+  renderVpList();
+}
 function paintAether() {
   const b = $("#aetherConnect");
   if (!b) return;
   const on = aetherIsOn();
-  b.classList.toggle("on", on);
-  b.textContent = on ? t("ae_disconnect") : t("ae_connect");
+  const same = on && vpSameSel();
+  b.classList.toggle("on", same);
+  b.textContent = same ? t("ae_disconnect") : t("ae_connect");
   $("#aetherState").textContent = on ? t("ae_on") : t("ae_state0");
-  $("#aetherHint").textContent = on ? t("ae_on_hint") : t("ae_hint0");
+  $("#aetherHint").textContent = on
+    ? (vpMode() === "tun" ? t("ae_tun_on_hint") : t("ae_on_hint"))
+    : t("ae_hint0");
+  const pb = $("#vpPingBtn");
+  if (pb) { pb.disabled = !!S.vpPinging || !S.vpLocs || !S.vpLocs.length; }
 }
+$("#vpPingBtn").onclick = () => { vpPingAll(); };
 $("#aetherConnect").onclick = async () => {
   if (S.busy) return;
   const b = $("#aetherConnect");
   b.disabled = true; S.busy = true; updateConnect();
   try {
-    if (aetherIsOn()) {
+    if (aetherIsOn() && vpSameSel()) {
       await call("disconnect");
       S.connected = false; S.connectedAt = null; S.exitInfo = null; S.sel = null; S.onId = null; S.selCc = "";
+      S.vpOnRegion = null; S.vpOnMode = null;
       status(t("ae_conn_off"));
     } else {
       status(t("ae_starting"));
-      await call("connect_vpeen");
+      const reg = S.vpSel || null, mode = vpMode();
+      await call("connect_vpeen", { region: reg, mode });
       S.connected = true; S.connectedAt = Date.now(); S.sel = "__vpeen__"; S.onId = "__vpeen__"; S.selCc = "";
+      S.vpOnRegion = S.vpSel; S.vpOnMode = mode;
       status(t("ae_conn_ok"));
       call("exit_info").then(info => {
         if (S.connected && info && info.country) { S.exitInfo = info; renderHero(); }
       }).catch(() => {});
     }
   } catch (e) {
-    S.connected = false; S.connectedAt = null; S.onId = null;
+    S.connected = false; S.connectedAt = null; S.onId = null; S.vpOnRegion = null; S.vpOnMode = null;
     status(t("failed") + " " + e);
   }
   S.busy = false; b.disabled = false;
-  paintAether(); updateConnect(); renderHero();
+  paintAether(); updateConnect(); renderHero(); renderVpList();
+};
+$("#vpModeSel").onchange = async () => {
+  localStorage.setItem("vp_mode", $("#vpModeSel").value);
+  status($("#vpModeSel").value === "tun" ? t("ae_mode_tun") : t("ae_mode_proxy"));
+  if (aetherIsOn()) {
+    S.busy = true; updateConnect();
+    try { await call("disconnect"); } catch (e) {}
+    S.connected = false; S.connectedAt = null; S.exitInfo = null; S.onId = null; S.sel = null;
+    S.vpOnRegion = null; S.vpOnMode = null;
+    S.busy = false; status(t("ae_conn_off")); updateConnect(); renderHero();
+  }
+  paintAether();
 };
 
 // ---------- لاگِ پشت‌صحنه ----------

@@ -1,6 +1,6 @@
 [package]
 name = "shabgard"
-version = "1.43.0"
+version = "1.44.0"
 edition = "2021"
 description = "شبگرد — کلاینتِ ضدِ سانسور"
 
