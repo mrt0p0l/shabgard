@@ -1,4 +1,12 @@
 
+## 1.44.6 — Relay probe trusts the relay CA again (no more “رله جواب نداد”)
+
+- The relay decrypts HTTPS with its own CA, which is trusted only by Windows. The app's probe used rustls roots, so it rejected the certificate and reported a working relay as dead. The relay probe now uses plain HTTP through the relay and checks a real 64 KiB transfer.
+
+## 1.44.5 — Relay connect no longer timeouts with “رله بالا نیامد”
+
+- `relay.exe` is a PyInstaller one-file app: it starts a child process that opens port 8085, so the listening PID never matched the PID the app launched. The 25 s wait always expired, the app killed only the launcher, and the relay child stayed alive on 8085. Now a listener owned by our own `relay.exe` counts as ours, and the whole process tree is stopped on error or disconnect.
+
 ## 1.44.4 — Relay no longer blocks on an orphaned relay.exe
 
 - If port 8085 is held by a leftover `relay.exe` from a crash or forced exit (our own binary), the app stops it and continues instead of failing with "port 8085 is busy".

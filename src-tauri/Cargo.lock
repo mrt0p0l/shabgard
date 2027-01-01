@@ -3198,7 +3198,7 @@ dependencies = [
 
 [[package]]
 name = "shabgard"
-version = "1.44.4"
+version = "1.44.6"
 dependencies = [
  "base64 0.22.1",
  "rand_core",

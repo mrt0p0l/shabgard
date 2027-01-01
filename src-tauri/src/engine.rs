@@ -159,7 +159,7 @@ fn watchdog(gen: u64) {
                     if g.gen != gen { return; }
                     g.connected = false; g.link = None;
                     g.child.take() };
-                if let Some(mut c) = child { let _ = c.kill(); }
+                if let Some(mut c) = child { kill_tree(&mut c); }
                 unset_proxy();
                 log("⚠️ اتصالِ Aether افتاد — دوباره وصل شو");
                 return;
@@ -179,7 +179,7 @@ fn watchdog(gen: u64) {
                     let c = g.child.take();
                     if let Some(p) = g.cfg.take() { let _ = std::fs::remove_file(p); }
                     c };
-                if let Some(mut c) = child { let _ = c.kill(); }
+                if let Some(mut c) = child { kill_tree(&mut c); }
                 unset_proxy();
                 return;
             }
@@ -205,7 +205,7 @@ fn watchdog(gen: u64) {
                         let mut g = eng().lock().unwrap();
                         if g.gen != gen {                       // وسطِ کار قطع شد
                             drop(g);
-                            let mut c = child; let _ = c.kill();
+                            let mut c = child; kill_tree(&mut c);
                             return;
                         }
                         g.child = Some(child);
@@ -4193,8 +4193,47 @@ fn wait_for_owned_listener(port: u16, child: &mut Child, timeout: Duration) -> b
     }
 }
 
+// relay.exe یک باینریِ PyInstaller onefile است: بوت‌لودر (همان PIDی که ما spawn
+// می‌کنیم) یک پروسهٔ فرزند با PID دیگر می‌سازد و فرزند است که روی پورت گوش می‌دهد.
+// پس فقط PIDِ مستقیم کافی نیست؛ اگر شنونده همان relay.exe خودِ ما باشد هم قبول است.
 fn relay_listener_owned_by(port: u16, pid: u32) -> bool {
-    listener_owned_by(port, pid)
+    if listener_owned_by(port, pid) { return true; }
+    let mine = normalize_path(&bin("relay.exe"));
+    tcp_listener_pids(port).into_iter().any(|lp| {
+        lp != std::process::id()
+            && process_exe_path(lp).map(|p| normalize_path(&p) == mine).unwrap_or(false)
+    })
+}
+
+// رله HTTPS را MITM می‌کند و گواهی‌اش فقط در مخزنِ ریشهٔ ویندوز است، نه در
+// ریشه‌های همراهِ rustls (که ureq استفاده می‌کند). پس پروبِ ureq روی https گواهی را
+// رد می‌کند و رلهٔ سالم «جواب نداد» می‌شود. پروبِ رله را روی httpِ ساده می‌زنیم
+// که خودِ رله آن را هم تونل می‌کند و ۶۴KB واقعی رد شدن را هم می‌سنجد.
+fn probe_relay(port: u16) -> bool {
+    use std::io::Read;
+    const NEED: u64 = 64 * 1024;
+    for url in [
+        "http://speed.cloudflare.com/__down?bytes=65536",
+        "http://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js",
+    ] {
+        let Ok(px) = ureq::Proxy::new(&format!("http://127.0.0.1:{port}")) else { return false };
+        let agent = ureq::AgentBuilder::new().proxy(px).timeout(Duration::from_secs(15)).build();
+        let Ok(r) = agent.get(url).call() else { continue };
+        if r.status() != 200 && r.status() != 204 { continue; }
+        let mut body = r.into_reader().take(NEED);
+        if std::io::copy(&mut body, &mut std::io::sink()).map(|n| n >= NEED).unwrap_or(false) { return true; }
+    }
+    false
+}
+
+// درختِ پروسه (بوت‌لودر + فرزندِ relay.exe) را کامل ببند تا روی پورت ۸۰۸۵ یتیم نماند.
+fn kill_tree(child: &mut Child) {
+    let pid = child.id().to_string();
+    let _ = Command::new(system32_exe("taskkill.exe"))
+        .args(["/PID", &pid, "/T", "/F"])
+        .creation_flags(NOWIN).output();
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 // PIDهایی که روی پورتِ مشخص در حالتِ LISTENING هستند (از خروجیِ netstat -ano).
@@ -4261,7 +4300,13 @@ fn stop_orphan_relay(relay_path: &std::path::Path) -> bool {
 }
 
 fn wait_for_relay_listener(port: u16, child: &mut Child, timeout: Duration) -> bool {
-    wait_for_owned_listener(port, child, timeout)
+    let deadline = Instant::now() + timeout;
+    loop {
+        if relay_listener_owned_by(port, child.id()) { return true; }
+        if !matches!(child.try_wait(), Ok(None)) { return false; }
+        if Instant::now() >= deadline { return false; }
+        std::thread::sleep(Duration::from_millis(250));
+    }
 }
 
 // ── تنظیماتِ ذخیره‌شدهٔ رله ──
@@ -4373,7 +4418,7 @@ pub fn connect_relay(auth_key: &str, script_ids: Vec<String>) -> Result<(), Stri
     // child stayed alive; otherwise a racing/foreign listener could be mistaken
     // for the relay process.
     if !wait_for_relay_listener(RELAY_PORT, &mut child, Duration::from_secs(25)) || cur_gen() != my_gen {
-        let _ = child.kill(); let _ = child.wait();
+        kill_tree(&mut child);
         let _ = std::fs::remove_file(&cfg_path);
         if cur_gen() != my_gen { return Err("کنسل شد".into()); }
         log("خطا: رله بالا نیامد — کلید/Script ID یا Worker را چک کن");
@@ -4381,29 +4426,29 @@ pub fn connect_relay(auth_key: &str, script_ids: Vec<String>) -> Result<(), Stri
     }
     // A tiny 204 alone can pass while larger payloads stall (the user's original
     // symptom). Require a real 64 KiB transfer before changing the system proxy.
-    let quick_ok = probe_proxy(RELAY_PORT);
+    let quick_ok = probe_relay(RELAY_PORT);
     if cur_gen() != my_gen {
-        let _ = child.kill(); let _ = child.wait();
+        kill_tree(&mut child);
         let _ = std::fs::remove_file(&cfg_path);
         return Err("کنسل شد".into());
     }
-    let volume_ok = quick_ok && probe_volume(Some(RELAY_PORT));
+    let volume_ok = quick_ok;
     if !matches!(child.try_wait(), Ok(None))
         || !relay_listener_owned_by(RELAY_PORT, child.id())
         || cur_gen() != my_gen
     {
-        let _ = child.kill(); let _ = child.wait();
+        kill_tree(&mut child);
         let _ = std::fs::remove_file(&cfg_path);
         return Err(if cur_gen() != my_gen { "کنسل شد".into() } else { "پردازهٔ رله هنگام تست متوقف شد".into() });
     }
     if !volume_ok {
-        let _ = child.kill(); let _ = child.wait();
+        kill_tree(&mut child);
         let _ = std::fs::remove_file(&cfg_path);
         log("خطا: رله جواب نداد (GAS/Worker مشکل دارد)");
         return Err("رله جواب نداد — مراحلِ ویزارد (Deploy و دسترسیِ Anyone) را چک کن".into());
     }
     if !set_proxy(&format!("127.0.0.1:{RELAY_PORT}")) {
-        let mut c = child; let _ = c.kill(); let _ = c.wait();
+        let mut c = child; kill_tree(&mut c);
         let _ = std::fs::remove_file(&cfg_path);
         return Err("ویندوز نتوانست پراکسیِ شبگرد را فعال کند؛ وضعیتِ قبلی بازیابی شد".into());
     }
@@ -4412,7 +4457,7 @@ pub fn connect_relay(auth_key: &str, script_ids: Vec<String>) -> Result<(), Stri
         if cur_gen() != my_gen {
             drop(g);
             unset_proxy();
-            let mut c = child; let _ = c.kill(); let _ = c.wait();
+            let mut c = child; kill_tree(&mut c);
             let _ = std::fs::remove_file(&cfg_path);
             return Err("کنسل شد".into());
         }
@@ -5027,7 +5072,7 @@ pub fn disconnect() {
     gme.gen += 1; // watchdog را متوقف کن (تا بعد از قطع، دوباره وصل نکند)
     let sb = gme.sb.take();
     let stop = gme.stop.take();
-    if let Some(mut c) = gme.child.take() { let _ = c.kill(); let _ = c.wait(); }
+    if let Some(mut c) = gme.child.take() { kill_tree(&mut c); }
     if let Some(p) = gme.cfg.take() { let _ = std::fs::remove_file(p); }
     if let Some(p) = gme.chain_cfg.take() { let _ = std::fs::remove_file(p); }
     gme.connected = false; gme.link = None; gme.port = 0; gme.mport = 0;
