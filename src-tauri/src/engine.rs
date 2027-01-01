@@ -3280,7 +3280,9 @@ pub fn connect_relay(auth_key: &str, script_ids: Vec<String>) -> Result<(), Stri
         "socks5_enabled": false,
         "log_level": "WARNING",
         "lan_sharing": false,
-        "parallel_relay": 2,
+        // با چند اکانت، هر درخواست را فقط به یک اکانت بفرست تا سهمِ روزانه تقسیم شود
+        // (parallel_relay=2 هر درخواست را به هر دو اکانت می‌فرستد و مصرفِ هر دو را دو برابر می‌کند)
+        "parallel_relay": if ids.len() > 1 { 1 } else { 2 },
         "relay_timeout": 25,
         "tls_connect_timeout": 15,
         "tcp_connect_timeout": 10
