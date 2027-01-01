@@ -29,6 +29,7 @@
 - **کش هوشمند:** کانفیگ‌های مرده فراموش می‌شوند، زنده‌ها اول لیست می‌آیند
 - **مصرفِ سقف‌دار:** تستِ پس‌زمینه بدونِ هیچ دانلود؛ هر «تستِ همه» حداکثر ۳۲MB (بقیه فقط پینگ) — مناسبِ سیم‌کارت
 - **ضدِ DPI خودآموز:** هر کانفیگ یادش می‌ماند با Fragment وصل می‌شود یا نه؛ کانفیگِ ناسازگار خودکار بدونِ Fragment وصل می‌شود
+- **VPeeN (رایگان):** تبِ جدا برای شبکهٔ رایگانِ VeePN — بدونِ اکانت و ثبت‌نام، سرور و کلید خودکار
 - **بلک‌اوت:** رله شخصی از مسیر Google + Cloudflare برای وقتی اینترنت تقریباً قطع است
 - **حریم خصوصی:** دکمه «پاک‌کردن داده‌های من» + لاگ با سقف ۵ مگ + هیچ ردی بیرون نمی‌ماند
 - **آپدیت خودکار** + دانلود هسته‌ها موقع نصب
@@ -78,6 +79,7 @@ Shabgard fetches configs from public sources, tests them, and connects with one 
 - **Proxifier-style routing:** per-app tunnel/direct/block (Store apps supported)
 - **Fast test engine:** all servers in one shared process — orders of magnitude faster
 - **Smart cache:** dead configs are forgotten, alive ones float to the top
+- **VPeeN (free):** a separate tab for the free VeePN network — no account, no sign-up, servers and keys fetched automatically
 - **Blackout relay:** personal relay via Google + Cloudflare when the internet is nearly shut down
 - **Privacy:** "Wipe my data" button, 5MB log cap, zero traces left behind
 - **Auto-update** + cores downloaded at install time

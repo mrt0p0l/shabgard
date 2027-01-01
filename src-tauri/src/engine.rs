@@ -11,6 +11,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 mod caps;   // حافظهٔ تواناییِ هر کانفیگ (Fragment)
+mod vpeen;  // VPeeN — شبکهٔ رایگانِ VeePN (تبِ سوم)
 
 const NOWIN: u32 = 0x0800_0000; // CREATE_NO_WINDOW
 // ── منابعِ کانفیگ ──────────────────────────────────────────────────────────
@@ -124,9 +125,12 @@ fn watchdog(gen: u64) {
 
 
         if child_dead {
+            // VPeeN پروسهٔ جدا ندارد (پراکسی داخلِ خودِ اپ است) — پس watchdog
+            // نباید آن را «مرده» حساب کند و قطعش کند.
+            let live_link = { let g = eng().lock().unwrap(); if g.gen != gen { return; } g.link.clone() };
+            if live_link.as_deref() == Some("__vpeen__") { continue; }
             // Aether (WARP روی MASQUE) آرگومان‌های خودش را دارد و watchdog نمی‌تواند
             // دوباره بالا بیاورَدش — پس صادقانه قطع می‌کنیم تا رابط دروغ نگوید.
-            let live_link = { let g = eng().lock().unwrap(); if g.gen != gen { return; } g.link.clone() };
             if live_link.as_deref() == Some("__aether__") {
                 let child = { let mut g = eng().lock().unwrap();
                     if g.gen != gen { return; }
@@ -795,13 +799,12 @@ pub fn fetch_text(u: &str) -> Option<String> {
 // قبلاً هسته‌ها فقط به‌عنوان resource کنارِ اپ نصب می‌شدند؛ اگر نصاب/شبکه نمی‌گذاشت،
 // اپ بدونِ هسته می‌ماند و «هیچ سروری» پیدا نمی‌کرد. حالا هر پنج فایل داخلِ باینری
 // هستند و اولین اجرا در پوشهٔ دادهٔ اپ نوشته می‌شوند — تک‌فایلِ کامل، بدونِ دانلود.
-const EMBED_CORES: [(&str, &[u8]); 6] = [
+const EMBED_CORES: [(&str, &[u8]); 5] = [
     ("xray.exe", include_bytes!("../binaries/xray.exe")),
     ("sing-box.exe", include_bytes!("../binaries/sing-box.exe")),
     ("geoip.dat", include_bytes!("../binaries/geoip.dat")),
     ("wintun.dll", include_bytes!("../binaries/wintun.dll")),
     ("relay.exe", include_bytes!("../binaries/relay.exe")),
-    ("aether.exe", include_bytes!("../binaries/aether.exe")),
 ];
 
 pub fn ensure_cores() {
@@ -3660,6 +3663,7 @@ pub fn disconnect() {
     gme.connected = false; gme.link = None; gme.port = 0; gme.mport = 0;
     gme.frag_active = false; gme.mux_active = false;
     drop(gme);
+    vpeen::stop();   // پراکسیِ VPeeN (داخلِ خودِ اپ) خاموش شود
     let _ = std::fs::remove_file(access_log_path());  // لاگِ فعالیت روی دیسک نماند
     match sb {
         // حالتِ TUN/گیم: تونل را ببند (رَپِر تمیز می‌بندد؛ رجیستریِ پراکسی را دست نزن)
@@ -4266,57 +4270,41 @@ pub fn connect_warp(carrier: Option<String>) -> Result<(), String> {
 }
 
 // ==========================================================================
-//   Aether — تونلِ WARP روی MASQUE (پروتکلِ جدیدِ کلادفلر)
-//   روی همراه اول WireGuard معمولی (UDP 51820) بسته است؛ ولی MASQUE روی
-//   UDP 443/1701 با «اُپنرِ» STUN رد می‌شود (تست شد: ~۵MB/s روی همراه اول).
-//   هستهٔ Rustِ متن‌بازِ Aether (CluvexStudio/Aether) این کار را می‌کند؛ ما آن را
-//   با یک پراکسیِ محلیِ SOCKS5/HTTP بالا می‌آوریم و پراکسیِ سیستم را به آن می‌دهیم.
+//   VPeeN — شبکهٔ رایگانِ VeePN (به‌جای تبِ Aether)
+//   همان شبکه‌ای که افزونهٔ مرورگرِ VeePN استفاده می‌کند، برای کلِ سیستم:
+//   بدونِ اکانت و ثبت‌نام. توکنِ مهمان و فهرستِ سرورها از API گرفته می‌شود و
+//   یک پراکسیِ محلیِ HTTP داخلِ خودِ اپ بالا می‌آید که هر اتصال را از تونلِ
+//   CONNECT-over-TLS سرورهای VeePN رد می‌کند. پراکسیِ سیستم به همان پورت
+//   ست می‌شود (مثلِ بقیهٔ تب‌ها) و با هر اتصالِ تازه، قبلی خودکار قطع می‌شود.
 // ==========================================================================
-pub fn connect_aether() -> Result<(), String> {
-    if !core_exists("aether.exe") {
-        return Err("aether.exe پیدا نشد — اپ را دوباره نصب کن".into());
-    }
+pub fn connect_vpeen() -> Result<(), String> {
     disconnect();
     let my_gen = cur_gen();
-    log("در حال اتصال با Aether (WARP روی MASQUE)…");
-    let (socks_port, http_port) = free_ports();
-    let dir = app_data_dir();
-    let mut child = Command::new(bin("aether.exe"))
-        .args(["--masque", "--turbo", "-4",
-               "--bind", &format!("127.0.0.1:{socks_port}"),
-               "--http-proxy", &format!("127.0.0.1:{http_port}"),
-               "--quick-reconnect"])
-        .current_dir(&dir)   // هویتِ WARP (aether-masque.toml) همان‌جا ذخیره می‌شود
-        .creation_flags(NOWIN)
-        .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
-        .spawn().map_err(|e| format!("اجرای Aether نشد: {e}"))?;
-    attach_core_log(&mut child);
-    adopt(child.id());
-    // اولین بار: ثبت‌نام در کلادفلر + اسکنِ دروازه (چند ثانیه تا ~۴۵ ثانیه)
-    if !port_up(http_port, 60000) || cur_gen() != my_gen {
-        let mut c = child; let _ = c.kill();
-        if cur_gen() != my_gen { return Err("کنسل شد".into()); }
-        log("خطا: Aether بالا نیامد (دروازهٔ کلادفلر پیدا نشد)");
-        return Err("Aether بالا نیامد — اینترنت را چک کن و دوباره امتحان کن".into());
+    log("در حال اتصال با VPeeN (شبکهٔ رایگانِ VeePN)…");
+    let port = vpeen::start()?;
+    if cur_gen() != my_gen {
+        vpeen::stop();
+        return Err("کنسل شد".into());
     }
-    let ok = probe_proxy(http_port);
-    if cur_gen() != my_gen { let mut c = child; let _ = c.kill(); return Err("کنسل شد".into()); }
+    // تأییدِ واقعی: ترافیک باید از پراکسی رد شود
+    let ok = probe_proxy(port);
+    if cur_gen() != my_gen { vpeen::stop(); return Err("کنسل شد".into()); }
     if !ok {
-        let mut c = child; let _ = c.kill();
-        log("خطا: Aether جواب نداد (تونل ترافیک رد نکرد)");
-        return Err("Aether جواب نداد — دوباره امتحان کن".into());
+        vpeen::stop();
+        log("خطا: VPeeN جواب نداد (تونل ترافیک رد نکرد)");
+        return Err("VPeeN جواب نداد — اینترنت را چک کن و دوباره امتحان کن".into());
     }
-    set_proxy(&format!("127.0.0.1:{http_port}"));
+    set_proxy(&format!("127.0.0.1:{port}"));
     let gen = {
         let mut g = eng().lock().unwrap();
         g.gen += 1;
-        g.child = Some(child); g.exe = Some(bin("aether.exe"));
-        g.connected = true; g.link = Some("__aether__".into()); g.cfg = None;
-        g.port = http_port; g.mport = 0;
+        g.child = None; g.exe = None;
+        g.connected = true; g.link = Some("__vpeen__".into()); g.cfg = None;
+        g.port = port; g.mport = 0;
         g.gen
     };
     std::thread::spawn(move || watchdog(gen));
-    log("✅ Aether متصل شد (WARP روی MASQUE)");
+    log("✅ VPeeN متصل شد");
     Ok(())
 }
 

@@ -208,7 +208,7 @@
   <nav class="tabbar" id="mainTabs">
     <button class="tab-btn on" data-tab="servers"><svg class="ic"><use href="#ic-globe"/></svg><span data-i18n="tab_servers">سرورها</span></button>
     <button class="tab-btn" data-tab="relay"><svg class="ic"><use href="#ic-moon"/></svg><span data-i18n="tab_relay">رلهٔ اضطراری</span></button>
-    <button class="tab-btn" data-tab="aether"><svg class="ic"><use href="#ic-zap"/></svg><span data-i18n="tab_aether">Aether (WARP)</span></button>
+    <button class="tab-btn" data-tab="aether"><svg class="ic"><use href="#ic-zap"/></svg><span data-i18n="tab_aether">VPeeN</span></button>
   </nav>
 
   <!-- ===== Relay — its own tab (was the Blackout modal) ===== -->
@@ -276,18 +276,18 @@
     </div>
   </section>
 
-  <!-- ===== Aether — WARP روی MASQUE (برای همراه اول) ===== -->
+  <!-- ===== VPeeN — شبکهٔ رایگانِ VeePN (به‌جای Aether) ===== -->
   <section class="panel" id="tab-aether">
     <div class="cfg-body relay-wrap">
-        <p class="hint" data-i18n="ae_desc">اتصال به WARP کلادفلر با پروتکلِ MASQUE. روی همراه اول کار می‌کند (WireGuard معمولی روی همراه اول بسته است). فقط دکمه را بزن؛ خودش دروازهٔ کلادفلر را پیدا می‌کند و یک پراکسیِ محلی می‌سازد.</p>
+        <p class="hint" data-i18n="ae_desc">اتصال به شبکهٔ رایگانِ VeePN (همان شبکهٔ افزونهٔ مرورگر). بدونِ اکانت و بدونِ ثبت‌نام کار می‌کند؛ سرورها و کلیدها خودکار گرفته می‌شوند و یک پراکسیِ محلی می‌سازد. فقط دکمه را بزن.</p>
         <div class="relay-connect">
           <div class="relay-info">
-            <div class="relay-state" id="aetherState" data-i18n="ae_state0">Aether آماده است</div>
+            <div class="relay-state" id="aetherState" data-i18n="ae_state0">VPeeN آماده است</div>
             <div class="relay-hint" id="aetherHint" data-i18n="ae_hint0">برای اتصال دکمه را بزن</div>
           </div>
-          <button class="btn-relay" id="aetherConnect" data-i18n="ae_connect">اتصال Aether</button>
+          <button class="btn-relay" id="aetherConnect" data-i18n="ae_connect">اتصال VPeeN</button>
         </div>
-        <p class="hint" data-i18n="ae_note">بارِ اول چند ثانیه طول می‌کشد (ثبت‌نام در کلادفلر و پیدا کردنِ دروازه). اینترنتِ مرورگر از این اتصال رد می‌شود.</p>
+        <p class="hint" data-i18n="ae_note">بارِ اول چند ثانیه طول می‌کشد (گرفتنِ توکن و سرورها از VeePN). اگر سرورِ فعلی جواب ندهد، خودکار سرورِ بعدی امتحان می‌شود و اگر منطقه‌ای از نتت بسته باشد، منطقهٔ بعدی امتحان می‌شود. اینترنتِ مرورگر از این اتصال رد می‌شود.</p>
     </div>
   </section>
 

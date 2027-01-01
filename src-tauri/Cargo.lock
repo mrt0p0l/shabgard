@@ -3198,10 +3198,11 @@ dependencies = [
 
 [[package]]
 name = "shabgard"
-version = "1.42.0"
+version = "1.43.0"
 dependencies = [
  "base64 0.22.1",
  "rand_core",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",
@@ -3210,6 +3211,7 @@ dependencies = [
  "ureq",
  "url",
  "urlencoding",
+ "webpki-roots 1.0.9",
  "x25519-dalek",
 ]
 

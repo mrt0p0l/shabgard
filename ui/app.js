@@ -11,7 +11,7 @@ const I18N = {
   fa: {
     off:"قطع", on:"متصل", brand:"شبگرد",
     cfg_title:"کانفیگ‌ها و برنامه‌ها", cfg_open:"کانفیگ‌ها", pa_open:"برنامه‌ها",
-    tab_servers:"سرورها", tab_relay:"رلهٔ اضطراری", tab_aether:"Aether (WARP)",
+    tab_servers:"سرورها", tab_relay:"رلهٔ اضطراری", tab_aether:"VPeeN",
     cfg_note:"کانفیگِ خودت، ساب‌ها، ورود از تلگرام و قاعده‌های هر برنامه — هرکدام یک پنجرهٔ جدا، به‌جای شلوغ‌کردنِ صفحهٔ اصلی.",
     log_copy:"کپیِ لاگ",
     upd_unsigned:"اگر ویندوز هنگامِ نصب هشدارِ SmartScreen داد: More info → Run anyway. (نسخهٔ فعلی امضای تجاری ندارد.)",
@@ -46,11 +46,11 @@ const I18N = {
     cancelled:"کنسل شد", cancel_hint:"برای کنسل، دکمه را دوباره بزن",
     stop_test:"توقفِ تست", test_stopped:"تست متوقف شد",
     relay_starting:"در حال بالا آوردنِ رله… (چند ثانیه؛ اولین بار گواهی هم نصب می‌شود)", relay_on_hint:"همه‌ی ترافیکِ مرورگر از رله می‌رود",
-    ae_desc:"اتصال به WARP کلادفلر با پروتکلِ MASQUE. روی همراه اول کار می‌کند (WireGuard معمولی روی همراه اول بسته است). فقط دکمه را بزن؛ خودش دروازهٔ کلادفلر را پیدا می‌کند و یک پراکسیِ محلی می‌سازد.",
-    ae_state0:"Aether آماده است", ae_hint0:"برای اتصال دکمه را بزن", ae_connect:"اتصال Aether", ae_disconnect:"قطعِ Aether",
-    ae_on:"Aether متصل است", ae_on_hint:"همه‌ی ترافیکِ مرورگر از Aether می‌رود",
-    ae_starting:"در حال پیدا کردنِ دروازهٔ کلادفلر… (چند ثانیه)", ae_conn_ok:"Aether وصل شد", ae_conn_off:"Aether قطع شد",
-    ae_note:"بارِ اول چند ثانیه طول می‌کشد (ثبت‌نام در کلادفلر و پیدا کردنِ دروازه). اینترنتِ مرورگر از این اتصال رد می‌شود.",
+    ae_desc:"اتصال به شبکهٔ رایگانِ VeePN (همان شبکهٔ افزونهٔ مرورگر). بدونِ اکانت و بدونِ ثبت‌نام کار می‌کند؛ سرورها و کلیدها خودکار گرفته می‌شوند و یک پراکسیِ محلی می‌سازد. فقط دکمه را بزن.",
+    ae_state0:"VPeeN آماده است", ae_hint0:"برای اتصال دکمه را بزن", ae_connect:"اتصال VPeeN", ae_disconnect:"قطعِ VPeeN",
+    ae_on:"VPeeN متصل است", ae_on_hint:"همه‌ی ترافیکِ مرورگر از VPeeN می‌رود",
+    ae_starting:"در حال گرفتنِ سرور از VeePN… (چند ثانیه)", ae_conn_ok:"VPeeN وصل شد", ae_conn_off:"VPeeN قطع شد",
+    ae_note:"بارِ اول چند ثانیه طول می‌کشد (گرفتنِ توکن و سرورها از VeePN). اگر سرورِ فعلی جواب ندهد، خودکار سرورِ بعدی امتحان می‌شود و اگر منطقه‌ای از نتت بسته باشد، منطقهٔ بعدی امتحان می‌شود. اینترنتِ مرورگر از این اتصال رد می‌شود.",
     matching_net:"در حال تطبیق با نتِ تو…", matched_n:"{n} کانفیگِ مناسبِ نتِ تو از {all} تا (صرفه‌جویی در دیتا)",
     applied:"اعمال شد", not_applied:"اعمال نشد", mux_on:"Mux روشن شد — صفحه‌های پر درخواست سریع‌تر باز می‌شوند (دانلود کمی کندتر)", mux_off:"Mux خاموش شد — بهترین حالت برای دانلود و استریم", frag_no_effect:"این پروتکل خودش لایه‌ی ضدفیلتر دارد (obfs/پدینگ/دست‌دهی QUIC)؛ Fragment روی آن اثری ندارد. Fragment روی VLESS/VMess/Trojan/SS کار می‌کند.", conn_lost:"اتصال قطع شد — دوباره وصل شو",
     an_title:"تحلیلِ نت", an_hint:"می‌فهمد نتِ تو چطور فیلتر شده و چه نوع کانفیگی رویش بهتر کار می‌کند.",
@@ -104,7 +104,7 @@ const I18N = {
   en: {
     off:"Off", on:"Connected", brand:"Shabgard",
     cfg_title:"Configs & apps", cfg_open:"Configs", pa_open:"Apps",
-    tab_servers:"Servers", tab_relay:"Emergency relay", tab_aether:"Aether (WARP)",
+    tab_servers:"Servers", tab_relay:"Emergency relay", tab_aether:"VPeeN",
     cfg_note:"Your own config, subscriptions, Telegram import and per-app rules — each in its own window instead of crowding the main screen.",
     log_copy:"Copy log",
     upd_unsigned:"If Windows shows a SmartScreen warning during install: More info → Run anyway. (This build has no commercial signature.)",
@@ -138,11 +138,11 @@ const I18N = {
     cancelled:"Cancelled", cancel_hint:"Press the button again to cancel",
     stop_test:"Stop test", test_stopped:"Test stopped",
     relay_starting:"Bringing up the relay… (a few seconds; first run also installs the certificate)", relay_on_hint:"All browser traffic goes through the relay",
-    ae_desc:"Connect to Cloudflare WARP over MASQUE. Works on Hamrah Aval (plain WireGuard is blocked there). Just press the button; it finds a Cloudflare gateway and opens a local proxy.",
-    ae_state0:"Aether is ready", ae_hint0:"Press the button to connect", ae_connect:"Connect Aether", ae_disconnect:"Disconnect Aether",
-    ae_on:"Aether connected", ae_on_hint:"All browser traffic goes through Aether",
-    ae_starting:"Finding a Cloudflare gateway… (a few seconds)", ae_conn_ok:"Aether connected", ae_conn_off:"Aether disconnected",
-    ae_note:"The first run takes a few seconds (WARP registration and gateway scan). Browser traffic uses this connection.",
+    ae_desc:"Connect to the free VeePN network (the same network the browser extension uses). No account and no sign-up needed; servers and keys are fetched automatically and a local proxy is created. Just press the button.",
+    ae_state0:"VPeeN is ready", ae_hint0:"Press the button to connect", ae_connect:"Connect VPeeN", ae_disconnect:"Disconnect VPeeN",
+    ae_on:"VPeeN connected", ae_on_hint:"All browser traffic goes through VPeeN",
+    ae_starting:"Fetching a server from VeePN… (a few seconds)", ae_conn_ok:"VPeeN connected", ae_conn_off:"VPeeN disconnected",
+    ae_note:"The first run takes a few seconds (fetching the token and servers from VeePN). If the current server fails, the next server is tried automatically; if a region is blocked on your network, the next region is tried. Browser traffic uses this connection.",
     matching_net:"Matching to your network…", matched_n:"{n} configs match your network out of {all} (saves data)",
     applied:"applied", not_applied:"not applied", mux_on:"Mux on — request-heavy pages open faster (downloads a bit slower)", mux_off:"Mux off — best for downloads and streaming", frag_no_effect:"This protocol has its own anti-DPI layer (obfs/padding/QUIC handshake) — Fragment has no effect on it. Fragment works on VLESS/VMess/Trojan/SS.", conn_lost:"Connection lost — connect again",
     an_title:"Network analysis", an_hint:"Finds out how your network is filtered and which config types work best on it.",
@@ -359,7 +359,7 @@ function mock(cmd, args) {
 
 // ---------- وضعیت ----------
 // open = کشورهایی که ردیفشان باز است (مثلِ ویندسکرایب — همهٔ سرورهای آن کشور دیده می‌شود)
-const S = { sel:null, connected:false, busy:false, rows:[], filter:"", isp:"", detectedIsp:"", ip:"", selCc:"", selBestPing:null, exitInfo:null, testLinks:null, connectedAt:null, testing:false, usage:null, act:null, rate:null, prevU:null, livePing:null, open:new Set(), page:new Map() };
+const S = { sel:null, onId:null, connected:false, busy:false, rows:[], filter:"", isp:"", detectedIsp:"", ip:"", selCc:"", selBestPing:null, exitInfo:null, testLinks:null, connectedAt:null, testing:false, usage:null, act:null, rate:null, prevU:null, livePing:null, open:new Set(), page:new Map() };
 
 // مدتِ اتصال + نشانگرِ Kill Switch (پایینِ صفحه)
 function fmtDur(ms) {
@@ -407,6 +407,7 @@ async function pollTick() {
       const on = await call("is_connected");
       if (on !== S.connected) {
         S.connected = on;
+        S.onId = on ? S.sel : null;
         if (!on) { S.connectedAt = null; S.exitInfo = null; S.usage = null; S.rate = null; status(t("conn_lost")); }
         updateConnect(); renderHero();
       }
@@ -1164,8 +1165,8 @@ function selectServer(link) {
 // اتصالِ واقعی با رعایتِ حالت (پراکسی / TUN / گیم). قبلاً Fragment و Routing
 // مستقیم connect صدا می‌زدند و کاربر را بی‌خبر از TUN می‌انداختند بیرون.
 async function doConnect(link) {
-  // Aether لینکِ کانفیگ نیست؛ تونلِ WARP روی MASQUE است
-  if (link === "__aether__") { status(t("ae_starting")); await call("connect_aether"); return; }
+  // VPeeN لینکِ کانفیگ نیست؛ شبکهٔ رایگانِ VeePN است
+  if (link === "__vpeen__") { status(t("ae_starting")); await call("connect_vpeen"); return; }
   const mode = connMode();
   // قاعده‌های per-app فقط در TUN/گیم واقعاً اعمال می‌شوند (در پراکسیِ سیستم هسته
   // نامِ برنامه را نمی‌بیند) — پس آنجا فرستاده هم نمی‌شوند.
@@ -1190,12 +1191,12 @@ async function reconnectCurrent() {
   S.busy = true; updateConnect(); renderHero();
   try {
     await doConnect(S.sel);
-    S.connectedAt = Date.now(); S.exitInfo = null;
+    S.connectedAt = Date.now(); S.exitInfo = null; S.onId = S.sel;
     call("exit_info").then(info => {
       if (S.connected && info && info.country) { S.exitInfo = info; renderHero(); }
     }).catch(() => {});
   } catch (e) {
-    S.connected = false; S.connectedAt = null;
+    S.connected = false; S.connectedAt = null; S.onId = null;
     status(t("failed") + " " + e);
   }
   S.busy = false; updateConnect(); renderHero();
@@ -1251,13 +1252,16 @@ async function toggleConnect() {
     return;
   }
   if (!S.connected && !S.sel) return;
+  // اگر تب/سرورِ دیگری روشن است و کاربر چیزِ جدیدی انتخاب کرده، مستقیم سوییچ کن
+  // (موتور اول اتصالِ قبلی را قطع می‌کند؛ فقط یکی همیشه روشن می‌ماند)
+  const switching = S.connected && S.sel && S.sel !== S.onId;
   S.busy = true; updateConnect(); status(t("please_wait"));
   try {
-    if (S.connected) {
-      await call("disconnect"); S.connected = false; S.connectedAt = null; S.exitInfo = null; status(t("disconnect")); renderHero();
+    if (S.connected && !switching) {
+      await call("disconnect"); S.connected = false; S.connectedAt = null; S.exitInfo = null; S.onId = null; status(t("disconnect")); renderHero();
     } else {
       await doConnect(S.sel);
-      S.connected = true; S.connectedAt = Date.now(); S.exitInfo = null; renderHero();
+      S.connected = true; S.connectedAt = Date.now(); S.exitInfo = null; S.onId = S.sel; renderHero();
       call("exit_info").then(info => {
         if (S.connected && info && info.country) {
           // ⚠️ برچسبِ کشورِ کانفیگ (از پرچم ساب تلگرامی) اغلب غلط است — مثلاً
@@ -1280,8 +1284,8 @@ async function toggleConnect() {
         }).catch(() => {});
       }
     }
-  } catch (e) { status(t("failed") + " " + e); }
-  S.busy = false; updateConnect();
+  } catch (e) { S.connected = false; S.onId = null; S.connectedAt = null; status(t("failed") + " " + e); }
+  S.busy = false; updateConnect(); renderHero();
 }
 $("#connectBtn").onclick = toggleConnect;
 
@@ -2194,7 +2198,7 @@ $("#relayConnect").onclick = async () => {
   try {
     if (relayIsOn()) {
       await call("disconnect");
-      relayOn = false; S.connected = false; S.connectedAt = null; S.exitInfo = null;
+      relayOn = false; S.connected = false; S.connectedAt = null; S.exitInfo = null; S.onId = null;
       status(t("relay_conn_off"));
     } else {
       // رله چند ثانیه طول می‌کشد (ساختِ گواهی + پیدا کردنِ IP گوگل)
@@ -2204,14 +2208,14 @@ $("#relayConnect").onclick = async () => {
         scriptIds: relayCfg.script_ids || [],
       });
       relayOn = true;
-      S.connected = true; S.connectedAt = Date.now(); S.sel = "__relay__"; S.selCc = "";
+      S.connected = true; S.connectedAt = Date.now(); S.sel = "__relay__"; S.onId = "__relay__"; S.selCc = "";
       status(t("relay_conn_ok"));
       call("exit_info").then(info => {
         if (S.connected && info && info.country) { S.exitInfo = info; renderHero(); }
       }).catch(() => {});
     }
   } catch (e) {
-    relayOn = false; S.connected = false; S.connectedAt = null;
+    relayOn = false; S.connected = false; S.connectedAt = null; S.onId = null;
     status(t("failed") + " " + e);
   }
   S.busy = false; b.disabled = false;
@@ -2225,8 +2229,8 @@ try {
 } catch(e){}
 loadRelayTemplates();
 
-// ---------- تبِ Aether (WARP روی MASQUE) ----------
-function aetherIsOn() { return S.connected && S.sel === "__aether__"; }
+// ---------- تبِ VPeeN (شبکهٔ رایگانِ VeePN) ----------
+function aetherIsOn() { return S.connected && S.sel === "__vpeen__"; }
 function paintAether() {
   const b = $("#aetherConnect");
   if (!b) return;
@@ -2243,19 +2247,19 @@ $("#aetherConnect").onclick = async () => {
   try {
     if (aetherIsOn()) {
       await call("disconnect");
-      S.connected = false; S.connectedAt = null; S.exitInfo = null; S.sel = null; S.selCc = "";
+      S.connected = false; S.connectedAt = null; S.exitInfo = null; S.sel = null; S.onId = null; S.selCc = "";
       status(t("ae_conn_off"));
     } else {
       status(t("ae_starting"));
-      await call("connect_aether");
-      S.connected = true; S.connectedAt = Date.now(); S.sel = "__aether__"; S.selCc = "";
+      await call("connect_vpeen");
+      S.connected = true; S.connectedAt = Date.now(); S.sel = "__vpeen__"; S.onId = "__vpeen__"; S.selCc = "";
       status(t("ae_conn_ok"));
       call("exit_info").then(info => {
         if (S.connected && info && info.country) { S.exitInfo = info; renderHero(); }
       }).catch(() => {});
     }
   } catch (e) {
-    S.connected = false; S.connectedAt = null;
+    S.connected = false; S.connectedAt = null; S.onId = null;
     status(t("failed") + " " + e);
   }
   S.busy = false; b.disabled = false;
@@ -2353,7 +2357,7 @@ $("#modeSel").onchange = async () => {
   if (S.connected) {
     S.busy = true; updateConnect();
     try { await call("disconnect"); } catch (e) {}
-    S.connected = false; S.connectedAt = null; S.exitInfo = null;
+    S.connected = false; S.connectedAt = null; S.exitInfo = null; S.onId = null;
     S.busy = false; updateConnect(); renderHero();
   }
   // حالتِ گیم لیستِ مخصوصِ گیم (کم‌پینگ/کم‌جیتر) را می‌گیرد → لیست را تازه کن

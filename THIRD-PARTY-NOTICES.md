@@ -12,11 +12,12 @@
 - منبع: https://github.com/XTLS/Xray-core
 - کاربرد: موتورِ اتصال و لایهٔ Fragment؛ بایناریِ رسمیِ ویندوز، بدونِ تغییر، به‌عنوانِ پروسهٔ جدا.
 
-## Aether — 2.5.0
+## VPeeN — هستهٔ شبکهٔ VeePN
 
-- پروانه: **GNU Affero General Public License v3.0** ([متن](LICENSES/aether-AGPL-3.0.txt))
-- منبع: https://github.com/CluvexStudio/Aether
-- کاربرد: تونلِ WARP روی MASQUE (تبِ Aether)؛ بایناریِ رسمیِ ویندوز، بدونِ تغییر، به‌عنوانِ پروسهٔ جدا.
+- پروانه: **MIT License** ([متن](LICENSES/vpeen-MIT.txt))
+- حقِ نشر: Copyright (c) 2026 SirBNL
+- منبع: https://github.com/SirBNL/VPeeN
+- کاربرد: منطقِ اتصال به شبکهٔ رایگانِ VeePN (گرفتنِ توکنِ مهمان، فهرستِ سرورها، پراکسیِ HTTPS با CONNECT) در تبِ VPeeN؛ پروتکل و جریانِ کار از این پروژه به Rust پیاده شده است.
 
 ## sing-box — 1.13.19
 

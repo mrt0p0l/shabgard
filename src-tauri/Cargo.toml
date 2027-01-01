@@ -1,6 +1,6 @@
 [package]
 name = "shabgard"
-version = "1.42.0"
+version = "1.43.0"
 edition = "2021"
 description = "شبگرد — کلاینتِ ضدِ سانسور"
 
@@ -19,6 +19,9 @@ urlencoding = "2"
 # WARP: تولیدِ کلیدِ X25519 برای ثبت‌نامِ خودکار در کلادفلر
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
+# VPeeN: تونلِ CONNECT-over-TLS به سرورهای VeePN
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
 
 [profile.release]
 opt-level = "s"

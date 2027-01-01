@@ -105,10 +105,10 @@ async fn connect_warp(carrier: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || engine::connect_warp(carrier)).await.map_err(|e| e.to_string())?
 }
 
-// Aether — WARP روی MASQUE (برای شبکه‌هایی مثلِ همراه اول که UDPِ WireGuard را می‌بندند)
+// VPeeN — شبکهٔ رایگانِ VeePN (تبِ سوم؛ به‌جای Aether)
 #[tauri::command]
-async fn connect_aether() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(engine::connect_aether).await.map_err(|e| e.to_string())?
+async fn connect_vpeen() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(engine::connect_vpeen).await.map_err(|e| e.to_string())?
 }
 
 // gool — WARP داخلِ WARP (محلِ خروجِ مجازی عوض می‌شود، از throttle رد می‌شود)
@@ -699,7 +699,7 @@ fn main() {
         })
                     .invoke_handler(tauri::generate_handler![
                 opts_state,
-                            list_servers, cores_status, install_cores, test_all, take_failover, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_aether, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, list_apps, check_update, update_notes, install_update, get_app_version, detect_net, exit_info, analyze_net
+                            list_servers, cores_status, install_cores, test_all, take_failover, connect, connect_tun, connect_relay, cancel_connect, disconnect, is_connected, usage, activity, bandwidth_test, live_ping, connect_warp, connect_vpeen, connect_gool, warp_scan, route_advice, uwp_exempt, trim_memory, autostart_get, autostart_set, open_url, get_log, wipe_privacy, list_apps, check_update, update_notes, install_update, get_app_version, detect_net, exit_info, analyze_net
         ])
         .run(tauri::generate_context!())
         .expect("error running shabgard");
